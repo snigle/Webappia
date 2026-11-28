@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebAppIA</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mu:#6b6b70;--bd:#d9d9de;--ac:#c15f3c;--sf:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f4;--mu:#9a9aa1;--bd:#3a3a3f;--ac:#e07a55;--sf:#26262a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--bd);font-weight:600}
+main{display:grid;grid-template-columns:300px 1fr;gap:12px;padding:12px;max-width:1400px;margin:auto}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+h2{font-size:13px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
+input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%;margin-bottom:6px}
+button{cursor:pointer;width:auto;margin-right:6px}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
+#files div{padding:3px 6px;border-radius:6px;cursor:pointer;font-size:13px;word-break:break-all}
+#files div:hover,#files .on{background:var(--bd)}
+.M{color:#d08a00}.A{color:#2a9d4a}.D{color:#d33}
+#log{max-height:260px;overflow:auto;font-size:13px}
+#log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}.u{color:var(--ac);font-weight:600}
+iframe{width:100%;height:420px;border:1px solid var(--bd);border-radius:8px;background:#fff}
+small{color:var(--mu)}
+</style></head><body>
+<header>WebAppIA — gérer et modifier des webapps GitHub Pages par prompt</header>
+<main>
+<div>
+<section><h2>Connexion</h2>
+<input id="gt" type="password" placeholder="Token GitHub (repo)">
+<input id="ak" type="password" placeholder="Clé API Anthropic">
+<select id="model"><option>claude-sonnet-5-5</option><option>claude-opus-5-5</option><option>claude-haiku-5-5</option></select>
+<small>Stockés uniquement dans ce navigateur (localStorage).</small></section>
+<section><h2>Dépôt</h2>
+<input id="repo" placeholder="utilisateur/depot">
+<input id="br" placeholder="branche (main)" value="main">
+<button class="p" onclick="go(load)">Charger</button><br>
+<input id="newname" placeholder="Nouveau dépôt : nom" style="margin-top:8px">
+<button onclick="go(create)">Créer + Pages</button></section>
+<section><h2>Fichiers</h2><div id="files"></div>
+<div style="margin-top:8px"><input id="msg" placeholder="Message de commit">
+<button class="p" onclick="go(commit)">Publier (commit)</button></div></section>
+</div>
+<div>
+<section><h2>Prompt</h2>
+<textarea id="prompt" rows="3" placeholder="Ex : crée une to-do list avec stockage local et un thème sombre"></textarea>
+<button class="p" onclick="go(agent)">Envoyer</button><button onclick="msgs=[];$('#log').innerHTML=''">Nouvelle conversation</button>
+<div id="log"></div></section>
+<section><h2>Aperçu <button onclick="preview()" style="float:right;margin:0">Recharger</button></h2><iframe id="pv" sandbox="allow-scripts allow-forms allow-modals allow-same-origin"></iframe></section>
+<section><h2>Éditeur <span id="cur"></span></h2><textarea id="ed" rows="14" oninput="if(cur){fs[cur]=this.value;render(1)}"></textarea></section>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let fs={},orig={},cur=null,msgs=[];
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
+["gt","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
+const log=(t,c)=>{const p=document.createElement("p");p.className=c||"";p.textContent=t;$("#log").appendChild(p);$("#log").scrollTop=1e9};
+const go=async f=>{try{await f()}catch(e){log("⚠ "+e.message,"tool")}};
+const rp=()=>{const [o,r]=$("#repo").value.trim().split("/");return `/repos/${o}/${r}`};
+const br=()=>$("#br").value.trim()||"main";
+async function gh(p,o={}){const h={Authorization:"Bearer "+$("#gt").value.trim(),Accept:o.raw?"application/vnd.github.raw+json":"application/vnd.github+json","Content-Type":"application/json"};
+const r=await fetch("https://api.github.com"+p,{method:o.method,body:o.body,headers:h});
+if(!r.ok)throw new Error("GitHub "+r.status+" "+(await r.text()).slice(0,160));
+return o.raw?r.text():r.status===204?null:r.json()}
+async function load(){log("Chargement du dépôt…","tool");
+const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
+const l=t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
+fs={};await Promise.all(l.map(async f=>{fs[f.path]=await gh(`${rp()}/contents/${encodeURI(f.path)}?ref=${br()}`,{raw:1})}));
+orig={...fs};cur=null;render();preview();log(l.length+" fichiers chargés.","tool")}
+async function create(){const n=$("#newname").value.trim();if(!n)return;
+const u=await gh("/user/repos",{method:"POST",body:JSON.stringify({name:n,auto_init:true,description:"Créé avec WebAppIA"})});
+await new Promise(r=>setTimeout(r,1500));
+try{await gh(`/repos/${u.full_name}/pages`,{method:"POST",body:JSON.stringify({source:{branch:u.default_branch,path:"/"}})})}catch(e){log("Pages à activer manuellement : "+e.message,"tool")}
+$("#repo").value=u.full_name;$("#br").value=u.default_branch;store("repo",u.full_name);store("br",u.default_branch);await load()}
+const changed=()=>[...new Set([...Object.keys(fs),...Object.keys(orig)])].filter(p=>fs[p]!==orig[p]);
+async function commit(){const ch=changed();if(!ch.length)return log("Rien à publier.","tool");
+const ref=await gh(`${rp()}/git/ref/heads/${br()}`);const hc=await gh(`${rp()}/git/commits/${ref.object.sha}`);const tree=[];
+for(const p of ch){if(p in fs){const b=await gh(`${rp()}/git/blobs`,{method:"POST",body:JSON.stringify({content:fs[p],encoding:"utf-8"})});tree.push({path:p,mode:"100644",type:"blob",sha:b.sha})}else tree.push({path:p,mode:"100644",type:"blob",sha:null})}
+const nt=await gh(`${rp()}/git/trees`,{method:"POST",body:JSON.stringify({base_tree:hc.tree.sha,tree})});
+const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:$("#msg").value||"Mise à jour via WebAppIA",tree:nt.sha,parents:[ref.object.sha]})});
+await gh(`${rp()}/git/refs/heads/${br()}`,{method:"PATCH",body:JSON.stringify({sha:nc.sha})});
+orig={...fs};render();log("✔ Commit publié ("+ch.length+" fichier(s)). GitHub Pages redéploie dans 1 à 2 min.","tool")}
+function render(soft){const f=$("#files");f.innerHTML="";
+[...new Set([...Object.keys(fs),...Object.keys(orig)])].sort().forEach(p=>{const d=document.createElement("div");
+const s=!(p in orig)?"A":!(p in fs)?"D":fs[p]!==orig[p]?"M":"";
+d.innerHTML=(s?`<b class="${s}">${s}</b> `:"")+p.replace(/</g,"&lt;");if(p===cur)d.className="on";
+d.onclick=()=>{cur=p;$("#ed").value=fs[p]??"";$("#cur").textContent="— "+p;render()};f.appendChild(d)});
+if(!soft&&cur&&cur in fs)$("#ed").value=fs[cur]}
+function preview(){let h=fs["index.html"];const v=$("#pv");
+if(h==null){v.srcdoc="<p style='font-family:sans-serif;padding:1rem'>Pas d’index.html</p>";return}
+const n=p=>p.replace(/^\.?\//,"");
+h=h.replace(/<link[^>]*>/g,m=>{const x=m.match(/href=["']([^"':]+)["']/);return /stylesheet/.test(m)&&x&&fs[n(x[1])]!=null?"<style>"+fs[n(x[1])]+"</style>":m});
+h=h.replace(/<script([^>]*?)\ssrc=["']([^"':]+)["']([^>]*)><\/script>/g,(m,a,p,b)=>fs[n(p)]!=null?`<script${a}${b}>`+fs[n(p)].replace(/<\/script/g,"<\\/script")+"</scr"+"ipt>":m);
+v.srcdoc=h}
+const SYS="Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages : HTML, CSS, JS en modules ES, import maps, bibliothèques via CDN (versions épinglées), aucun build. Le projet est un système de fichiers virtuel accessible uniquement par tes outils. Explore avant de modifier, préfère str_replace pour les petits changements, garde index.html comme point d’entrée, et réponds brièvement en français.";
+const S=(p,r)=>({type:"object",properties:p,required:r||Object.keys(p)});const str={type:"string"};
+const tools=[
+{name:"list_files",description:"Liste les fichiers du projet",input_schema:S({},[])},
+{name:"read_file",description:"Lit un fichier",input_schema:S({path:str})},
+{name:"write_file",description:"Crée ou remplace un fichier entier",input_schema:S({path:str,content:str})},
+{name:"str_replace",description:"Remplace une chaîne qui apparaît exactement une fois",input_schema:S({path:str,old_str:str,new_str:str})},
+{name:"delete_file",description:"Supprime un fichier",input_schema:S({path:str})},
+{name:"search",description:"Cherche un texte dans tous les fichiers",input_schema:S({query:str})}];
+function run(n,i){
+if(n==="list_files")return Object.keys(fs).join("\n")||"(vide)";
+if(n==="search")return Object.entries(fs).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
+if(n==="write_file"){fs[i.path]=i.content;return "OK"}
+if(!(i.path in fs))return "Erreur: fichier introuvable";
+if(n==="read_file")return fs[i.path];
+if(n==="delete_file"){delete fs[i.path];return "OK"}
+if(n==="str_replace"){const c=fs[i.path].split(i.old_str).length-1;if(c!==1)return `Erreur: ${c} occurrence(s) trouvée(s), il en faut exactement 1`;fs[i.path]=fs[i.path].replace(i.old_str,()=>i.new_str);return "OK"}
+return "Outil inconnu"}
+async function agent(){const p=$("#prompt").value.trim();if(!p)return;
+log(p,"u");$("#prompt").value="";msgs.push({role:"user",content:p});
+for(let k=0;k<20;k++){
+const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":$("#ak").value.trim(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true","content-type":"application/json"},body:JSON.stringify({model:$("#model").value,max_tokens:8000,system:SYS,tools,messages:msgs})});
+const d=await r.json();if(!r.ok)throw new Error(d.error?.message||r.status);
+msgs.push({role:"assistant",content:d.content});
+d.content.filter(c=>c.type==="text").forEach(c=>log(c.text,"ai"));
+const tu=d.content.filter(c=>c.type==="tool_use");if(!tu.length)break;
+msgs.push({role:"user",content:tu.map(t=>{let o;try{o=run(t.name,t.input)}catch(e){o="Erreur: "+e.message}
+log("🔧 "+t.name+" "+(t.input.path||t.input.query||""),"tool");return{type:"tool_result",tool_use_id:t.id,content:String(o)}})});
+render()}
+render();preview()}
+render();
+</script></body></html>
