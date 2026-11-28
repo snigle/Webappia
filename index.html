@@ -93,7 +93,9 @@ catch(e){clearInterval(hb);clearTimeout(to);dbg("✖ #"+id,m+" "+u+" — "+(e.na
 const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__dbg:1,l:l,m:[].map.call(a,function(x){try{return typeof x===\"string\"?x:(x&&x.stack)||JSON.stringify(x)}catch(e){return String(x)}}).join(\" \")},\"*\")}catch(e){}};[\"log\",\"warn\",\"error\"].forEach(function(l){var o=console[l];console[l]=function(){p(l,arguments);o.apply(console,arguments)}});addEventListener(\"error\",function(e){p(\"error\",[e.message+\" (\"+(e.filename||\"\").split(\"/\").pop()+\":\"+e.lineno+\")\"])});addEventListener(\"unhandledrejection\",function(e){p(\"error\",[String(e.reason)])})})()</scr"+"ipt>";
 let fs={},orig={},cur=null,msgs=[];
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
-["gt","url","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
+["gt","url","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>{store(i,e.target.value);if(i==="repo"||i==="br")tryAutoLoad()})});
+function tryAutoLoad(){const r=$("#repo").value.trim(),t=$("#gt").value.trim();if(r&&t&&r.includes("/"))load().catch(()=>{})}
+window.addEventListener("DOMContentLoaded",()=>{tryAutoLoad()});
 const log=(t,c)=>{const p=document.createElement("p");p.className=c||"";p.textContent=t;$("#log").appendChild(p);$("#log").scrollTop=1e9};
 const go=async f=>{try{await f()}catch(e){log("⚠ "+e.message,"tool");console.error(e)}};
 const rp=()=>{const [o,r]=$("#repo").value.trim().split("/");return `/repos/${o}/${r}`};
