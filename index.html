@@ -69,6 +69,12 @@ small{color:var(--mu)}
 <div>
 <section><h2>Prompt</h2>
 <textarea id="prompt" rows="3" placeholder="Ex : crée une to-do list avec stockage local et un thème sombre"></textarea>
+<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+<input type="file" id="screenshot" accept="image/*" style="display:none" onchange="handleScreenshot(this)">
+<button type="button" onclick="$('#screenshot').click()" style="margin:0;font-size:13px">🖼️ Joindre un screenshot</button>
+<span id="screenshot-name" style="font-size:12px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+<button type="button" id="screenshot-clear" onclick="clearScreenshot()" style="display:none;margin:0;padding:2px 6px;font-size:11px">✕</button>
+</div>
 <button class="p" onclick="go(agent)">Envoyer</button><button onclick="msgs=[];$('#log').innerHTML=''">Nouvelle conversation</button>
 <div id="log"></div></section>
 <section><h2>Aperçu <button onclick="preview()" style="float:right;margin:0">Recharger</button></h2><iframe id="pv" sandbox="allow-scripts allow-forms allow-modals allow-same-origin"></iframe></section>
@@ -77,7 +83,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.10.1",BUILD="2026-11-28";
+const VERSION="v1.10.2",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -105,7 +111,25 @@ dbg("← #"+id+" en-têtes",r.status+" "+r.statusText+" après "+sec()+" s",r.ok
 r.clone().text().then(x=>dbg("← #"+id+" corps",cut(x),r.ok?"nt":"er")).catch(e=>dbg("← #"+id+" corps","illisible : "+e.message,"er"));return r}
 catch(e){clearInterval(hb);clearTimeout(to);dbg("✖ #"+id,m+" "+u+" — "+(e.name==="AbortError"?"requête annulée (délai dépassé)":e.message+" (CORS, réseau ou URL ?)"),"er");throw e}};
 const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__dbg:1,l:l,m:[].map.call(a,function(x){try{return typeof x===\"string\"?x:(x&&x.stack)||JSON.stringify(x)}catch(e){return String(x)}}).join(\" \")},\"*\")}catch(e){}};[\"log\",\"warn\",\"error\"].forEach(function(l){var o=console[l];console[l]=function(){p(l,arguments);o.apply(console,arguments)}});addEventListener(\"error\",function(e){p(\"error\",[e.message+\" (\"+(e.filename||\"\").split(\"/\").pop()+\":\"+e.lineno+\")\"])});addEventListener(\"unhandledrejection\",function(e){p(\"error\",[String(e.reason)])})})()</scr"+"ipt>";
-let fs={},orig={},cur=null,msgs=[];
+let fs={},orig={},cur=null,msgs=[],currentScreenshot=null;
+function handleScreenshot(input){
+const file=input.files[0];
+if(!file)return;
+const reader=new FileReader();
+reader.onload=e=>{
+currentScreenshot=e.target.result;
+$("#screenshot-name").textContent=file.name;
+$("#screenshot-clear").style.display="inline-block";
+dbg("screenshot","image chargée : "+file.name,"ok");
+};
+reader.readAsDataURL(file);
+}
+function clearScreenshot(){
+currentScreenshot=null;
+$("#screenshot").value="";
+$("#screenshot-name").textContent="";
+$("#screenshot-clear").style.display="none";
+}
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
 ["gt","url","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
 const log=(t,c)=>{const p=document.createElement("p");p.className=c||"";p.textContent=t;$("#log").appendChild(p);$("#log").scrollTop=1e9};
@@ -210,8 +234,19 @@ if(n==="read_file")return fs[i.path];
 if(n==="delete_file"){delete fs[i.path];return "OK"}
 if(n==="str_replace"){const c=fs[i.path].split(i.old_str).length-1;if(c!==1)return `Erreur: ${c} occurrence(s) trouvée(s), il en faut exactement 1`;fs[i.path]=fs[i.path].replace(i.old_str,()=>i.new_str);return "OK"}
 return "Outil inconnu"}
-async function agent(){const p=$("#prompt").value.trim();if(!p)return;
-log(p,"u");$("#prompt").value="";msgs.push({role:"user",content:p});
+async function agent(){const p=$("#prompt").value.trim();if(!p && !currentScreenshot)return;
+let userContent = p;
+if(currentScreenshot){
+userContent = [
+{type: "text", text: p || "Voici une capture d'écran de ce que je souhaite :"},
+{type: "image_url", image_url: {url: currentScreenshot}}
+];
+}
+log(p || "[Capture d'écran jointe]","u");
+$("#prompt").value="";
+const sData = currentScreenshot;
+clearScreenshot();
+msgs.push({role:"user",content:userContent});
 const T=tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:t.input_schema}}));
 for(let k=0;k<20;k++){
 const d=await chat({model:$("#model").value.trim(),messages:[{role:"system",content:SYS},...msgs],tools:T,tool_choice:"auto",...(/generativelanguage/.test($("#url").value)?{reasoning_effort:"low"}:{})});
