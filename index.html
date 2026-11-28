@@ -21,6 +21,10 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 #files div{padding:3px 6px;border-radius:6px;cursor:pointer;font-size:13px;word-break:break-all}
 #files div:hover,#files .on{background:var(--bd)}
 .M{color:#d08a00}.A{color:#2a9d4a}.D{color:#d33}
+#loader{display:none;align-items:center;gap:8px;font-size:13px;color:var(--mu);margin-top:6px}
+#loader.show{display:flex}
+.spinner{width:16px;height:16px;border:2px solid var(--bd);border-top-color:var(--ac);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 #log{max-height:260px;overflow:auto;font-size:13px}
 #log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}.u{color:var(--ac);font-weight:600}
 iframe{width:100%;height:420px;border:none;background:#fff;display:block}
@@ -49,7 +53,8 @@ small{color:var(--mu)}
 <button onclick="go(create)">Créer + Pages</button></section>
 <section><h2>Fichiers</h2><div id="files"></div>
 <div style="margin-top:8px"><input id="msg" placeholder="Message de commit">
-<button class="p" onclick="go(commit)">Publier (commit)</button></div></section>
+<button class="p" onclick="go(commit)">Publier (commit)</button>
+<div id="loader"><div class="spinner"></div><span id="load-txt">Publication en cours...</span></div></div></section>
 </div>
 <div>
 <section><h2>Prompt</h2>
@@ -142,12 +147,24 @@ try{await gh(`/repos/${u.full_name}/pages`,{method:"POST",body:JSON.stringify({s
 $("#repo").value=u.full_name;$("#br").value=u.default_branch;store("repo",u.full_name);store("br",u.default_branch);await load()}
 const changed=()=>[...new Set([...Object.keys(fs),...Object.keys(orig)])].filter(p=>fs[p]!==orig[p]);
 async function commit(){const ch=changed();if(!ch.length)return log("Rien à publier.","tool");
+const ld=$("#loader"),lt=$("#load-txt");ld.classList.add("show");
+try{
+lt.textContent="Montée de version...";
+let vnum="v1.0.0";
+if("index.html" in fs){
+const m=fs["index.html"].match(/VERSION\s*=\s*["'](v?(\d+)\.(\d+)(?:\.(\d+))?)["']/i);
+if(m){const maj=parseInt(m[2]),min=parseInt(m[3]),pat=(m[4]?parseInt(m[4]):0)+1;vnum=`v${maj}.${min}.${pat}`;
+fs["index.html"]=fs["index.html"].replace(m[1],vnum);
+}
+}
+lt.textContent="Envoi des modifications...";
 const ref=await gh(`${rp()}/git/ref/heads/${br()}`);const hc=await gh(`${rp()}/git/commits/${ref.object.sha}`);const tree=[];
 for(const p of ch){if(p in fs){const b=await gh(`${rp()}/git/blobs`,{method:"POST",body:JSON.stringify({content:fs[p],encoding:"utf-8"})});tree.push({path:p,mode:"100644",type:"blob",sha:b.sha})}else tree.push({path:p,mode:"100644",type:"blob",sha:null})}
 const nt=await gh(`${rp()}/git/trees`,{method:"POST",body:JSON.stringify({base_tree:hc.tree.sha,tree})});
-const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:$("#msg").value||"Mise à jour via WebAppIA",tree:nt.sha,parents:[ref.object.sha]})});
+const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:($("#msg").value||"Mise à jour via WebAppIA")+" ("+vnum+")",tree:nt.sha,parents:[ref.object.sha]})});
 await gh(`${rp()}/git/refs/heads/${br()}`,{method:"PATCH",body:JSON.stringify({sha:nc.sha})});
-orig={...fs};render();log("✔ Commit publié ("+ch.length+" fichier(s)). GitHub Pages redéploie dans 1 à 2 min.","tool")}
+orig={...fs};render();log(`✔ Commit publié avec succès ! Version générée : ${vnum} (${ch.length} fichier(s)). GitHub Pages redéploie dans 1 à 2 min.`,"tool");
+}finally{ld.classList.remove("show")}}
 function render(soft){const f=$("#files");f.innerHTML="";
 [...new Set([...Object.keys(fs),...Object.keys(orig)])].sort().forEach(p=>{const d=document.createElement("div");
 const s=!(p in orig)?"A":!(p in fs)?"D":fs[p]!==orig[p]?"M":"";
