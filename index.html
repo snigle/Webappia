@@ -221,6 +221,8 @@ function App() {
         if(state.orig) setOrig(state.orig);
         if(state.cur) setCur(state.cur);
         else if(state.fs && state.fs["index.html"]) setCur("index.html");
+      } else if(gt && repo && repo !== "VOTRE_UTILISATEUR/VOTRE_DEPOT") {
+        handleLoad();
       }
     }catch(e){}
   }, []);
