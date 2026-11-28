@@ -60,7 +60,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.9",BUILD="2026-11-28";
+const VERSION="v1.10",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -118,11 +118,15 @@ if(r.status===503||r.status===500){dbg("nouvel essai",mdl+" surchargé, tentativ
 throw new Error(mdl+" : "+(e.message||r.status))}
 dbg("modèle",mdl+" indisponible (surcharge ou quota)"+(models.length?", essai du suivant":""),"wr")}
 throw new Error("Tous les modèles essayés sont indisponibles. Réessaie dans quelques minutes"+(models.length?"":" (ou clique sur « Lister les modèles » pour activer le repli automatique)"))}
-async function testApi(){const b=$("#url").value.trim().replace(/\/$/,""),a="Bearer "+$("#ak").value.trim(),m=$("#model").value.trim(),H={Authorization:a,"Content-Type":"application/json"};
-const st=async(n,f)=>{dbg("test",n);try{await f()}catch(e){}};
-await st("1/3 liste des modèles (GET)",async()=>{const r=await fetch(b+"/models",{headers:{Authorization:a}});try{const j=await r.clone().json();dbg("test","modèles : "+(j.data||j.models||[]).map(x=>(x.id||x.name||"").replace(/^models\//,"")).join(", "))}catch(e){}});
-await st("2/3 message simple, sans outils (POST)",()=>fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(45000),body:JSON.stringify({model:m,messages:[{role:"user",content:"Dis bonjour en un mot"}]})}));
-await st("3/3 message avec un outil (POST)",()=>fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(45000),body:JSON.stringify({model:m,messages:[{role:"user",content:"Liste les fichiers"}],tools:[{type:"function",function:{name:"list_files",description:"Liste",parameters:{type:"object",properties:{dir:{type:"string"}}}}}],tool_choice:"auto"})}));
+async function testApi(){await listModels();
+const b=apiBase(),H={Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},c=models.slice(0,8);
+dbg("test","essai en parallèle (20 s max) de : "+c.join(", "));
+const res=await Promise.all(c.map(async m=>{try{const r=await fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(20000),body:JSON.stringify({model:m,messages:[{role:"user",content:"Dis bonjour en un mot"}]})});return r.ok}catch(e){return false}}));
+const ok=c.filter((m,k)=>res[k]),ko=c.filter((m,k)=>!res[k]);
+dbg("test","répondent : "+(ok.join(", ")||"aucun")+"\nne répondent pas : "+(ko.join(", ")||"aucun"),ok.length?"":"er");
+if(!ok.length)return;
+$("#model").value=ok[0];store("model",ok[0]);dbg("test","✔ modèle sélectionné : "+ok[0]);
+try{await fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(30000),body:JSON.stringify({model:ok[0],messages:[{role:"user",content:"Liste les fichiers"}],tools:[{type:"function",function:{name:"list_files",description:"Liste",parameters:{type:"object",properties:{dir:{type:"string"}}}}}],tool_choice:"auto"})})}catch(e){}
 dbg("test","terminé")}
 async function load(){log("Chargement du dépôt…","tool");
 const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
