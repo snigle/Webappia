@@ -90,7 +90,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.10.6",BUILD="2026-11-28";
+const VERSION="v1.10.7",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -394,6 +394,10 @@ render()}
 render();preview()}
 $("#ver").textContent=VERSION+" · "+BUILD;dbg("app","WebAppIA "+VERSION+" ("+BUILD+")");
 loadLocalState();
-render();
-autoLoadIfReady();
+if(Object.keys(fs).length === 0) {
+  autoLoadIfReady();
+} else {
+  render();
+  preview();
+}
 </script></body></html>
