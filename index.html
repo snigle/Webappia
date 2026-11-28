@@ -60,7 +60,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.8",BUILD="2026-11-28";
+const VERSION="v1.9",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -82,7 +82,7 @@ const hb=setInterval(()=>dbg("… #"+id,"toujours en attente ("+sec()+" s), aucu
 try{const r=await _f(u,{...o,signal:o.signal||ac.signal});clearInterval(hb);clearTimeout(to);
 dbg("← #"+id+" en-têtes",r.status+" "+r.statusText+" après "+sec()+" s",r.ok?"nt":"er");
 r.clone().text().then(x=>dbg("← #"+id+" corps",cut(x),r.ok?"nt":"er")).catch(e=>dbg("← #"+id+" corps","illisible : "+e.message,"er"));return r}
-catch(e){clearInterval(hb);clearTimeout(to);dbg("✖ #"+id,m+" "+u+" — "+(e.name==="AbortError"?"délai de 120 s dépassé, requête annulée":e.message+" (CORS, réseau ou URL ?)"),"er");throw e}};
+catch(e){clearInterval(hb);clearTimeout(to);dbg("✖ #"+id,m+" "+u+" — "+(e.name==="AbortError"?"requête annulée (délai dépassé)":e.message+" (CORS, réseau ou URL ?)"),"er");throw e}};
 const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__dbg:1,l:l,m:[].map.call(a,function(x){try{return typeof x===\"string\"?x:(x&&x.stack)||JSON.stringify(x)}catch(e){return String(x)}}).join(\" \")},\"*\")}catch(e){}};[\"log\",\"warn\",\"error\"].forEach(function(l){var o=console[l];console[l]=function(){p(l,arguments);o.apply(console,arguments)}});addEventListener(\"error\",function(e){p(\"error\",[e.message+\" (\"+(e.filename||\"\").split(\"/\").pop()+\":\"+e.lineno+\")\"])});addEventListener(\"unhandledrejection\",function(e){p(\"error\",[String(e.reason)])})})()</scr"+"ipt>";
 let fs={},orig={},cur=null,msgs=[];
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
@@ -100,16 +100,17 @@ const apiBase=()=>$("#url").value.trim().replace(/\/$/,"");
 async function listModels(){const r=await fetch(apiBase()+"/models",{headers:{Authorization:"Bearer "+$("#ak").value.trim()}});
 const j=await r.json();if(!r.ok)throw new Error("Liste des modèles : "+r.status);
 const ids=(j.data||j.models||[]).map(x=>(x.id||x.name||"").replace(/^models\//,""));
-const bad=/(tts|image|embed|live|audio|vision|robotics|computer|learnlm|aqa|imagen|veo|gemma|native)/i,sc=n=>/lite/.test(n)?0:/flash/.test(n)?1:/pro/.test(n)?3:2,vr=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1]);
-models=ids.filter(n=>/^gemini/.test(n)&&!bad.test(n)).sort((a,b)=>vr(b)-vr(a)||sc(a)-sc(b)||(/preview|exp/.test(a)-/preview|exp/.test(b))||b.localeCompare(a));
+const bad=/(tts|image|embed|live|audio|vision|robotics|computer|learnlm|aqa|imagen|veo|gemma|native|transcribe|omni|nano|decision|genie|antigravity|research|customtools|lyria)/i,sc=n=>/lite/.test(n)?0:/flash/.test(n)?1:/pro/.test(n)?3:2,vr=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1]);
+models=ids.filter(n=>/^gemini/.test(n)&&/flash|lite|pro/.test(n)&&!bad.test(n)).sort((a,b)=>sc(a)-sc(b)||(/preview|exp/.test(a)-/preview|exp/.test(b))||vr(b)-vr(a)||b.localeCompare(a));
 $("#ml").innerHTML=models.map(n=>"<option>"+n+"</option>").join("");
 if(!models.length)return dbg("modèles","aucun modèle gemini utilisable trouvé","wr");
 $("#model").value=models[0];store("model",models[0]);
-dbg("modèles","du plus récent au plus lourd, léger d’abord : "+models.join(", ")+"\n→ sélectionné : "+models[0])}
+dbg("modèles","du plus léger au plus lourd (stables d’abord) : "+models.join(", ")+"\n→ sélectionné : "+models[0])}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const tmo=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
 async function chat(body){const order=[body.model,...models.filter(x=>x!==body.model)].slice(0,4);
 for(const mdl of order){for(let t=0;t<3;t++){
-const r=await fetch(apiBase()+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},body:JSON.stringify({...body,model:mdl})});
+let r;try{r=await fetch(apiBase()+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},signal:tmo(30000),body:JSON.stringify({...body,model:mdl})})}catch(e){if(e.name==="AbortError"){dbg("modèle",mdl+" ne répond pas (30 s), essai du suivant","wr");break}throw e}
 if(r.ok){if(mdl!==body.model){$("#model").value=mdl;dbg("modèle","bascule sur "+mdl)}return r.json()}
 const d=await r.json().catch(()=>({})),e=(Array.isArray(d)?d[0]:d).error||{};
 if(r.status===429||r.status===404){dbg("modèle",mdl+" : "+(e.message||r.status),"wr");break}
@@ -120,8 +121,8 @@ throw new Error("Tous les modèles essayés sont indisponibles. Réessaie dans q
 async function testApi(){const b=$("#url").value.trim().replace(/\/$/,""),a="Bearer "+$("#ak").value.trim(),m=$("#model").value.trim(),H={Authorization:a,"Content-Type":"application/json"};
 const st=async(n,f)=>{dbg("test",n);try{await f()}catch(e){}};
 await st("1/3 liste des modèles (GET)",async()=>{const r=await fetch(b+"/models",{headers:{Authorization:a}});try{const j=await r.clone().json();dbg("test","modèles : "+(j.data||j.models||[]).map(x=>(x.id||x.name||"").replace(/^models\//,"")).join(", "))}catch(e){}});
-await st("2/3 message simple, sans outils (POST)",()=>fetch(b+"/chat/completions",{method:"POST",headers:H,body:JSON.stringify({model:m,messages:[{role:"user",content:"Dis bonjour en un mot"}]})}));
-await st("3/3 message avec un outil (POST)",()=>fetch(b+"/chat/completions",{method:"POST",headers:H,body:JSON.stringify({model:m,messages:[{role:"user",content:"Liste les fichiers"}],tools:[{type:"function",function:{name:"list_files",description:"Liste",parameters:{type:"object",properties:{dir:{type:"string"}}}}}],tool_choice:"auto"})}));
+await st("2/3 message simple, sans outils (POST)",()=>fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(45000),body:JSON.stringify({model:m,messages:[{role:"user",content:"Dis bonjour en un mot"}]})}));
+await st("3/3 message avec un outil (POST)",()=>fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(45000),body:JSON.stringify({model:m,messages:[{role:"user",content:"Liste les fichiers"}],tools:[{type:"function",function:{name:"list_files",description:"Liste",parameters:{type:"object",properties:{dir:{type:"string"}}}}}],tool_choice:"auto"})}));
 dbg("test","terminé")}
 async function load(){log("Chargement du dépôt…","tool");
 const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
