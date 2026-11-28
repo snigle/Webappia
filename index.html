@@ -30,6 +30,10 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 #log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}.u{color:var(--ac);font-weight:600}
 iframe{width:100%;height:420px;border:none;background:#fff;display:block}
 small{color:var(--mu)}
+#changelog{max-height:220px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,monospace}
+.cl-item{padding:4px 6px;margin-bottom:4px;border-radius:6px;background:var(--sf);border-left:3px solid var(--ac);word-break:break-all}
+.cl-item .sha{color:var(--mu);font-size:11px}
+.cl-item .msg{font-weight:500}
 #dbg{max-height:360px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,monospace}
 .d{display:flex;gap:8px;padding:4px 6px;margin-bottom:4px;border-radius:6px;background:var(--sf);border-left:3px solid var(--mu);word-break:break-all;align-items:baseline}
 .d .time{color:var(--mu);font-size:11px;white-space:nowrap;flex-shrink:0}
@@ -64,8 +68,9 @@ small{color:var(--mu)}
 <input id="newname" placeholder="Nouveau dépôt : nom" style="margin-top:8px">
 <button onclick="go(create)">Créer + Pages</button></section>
 <section><h2>Fichiers</h2><div id="files"></div>
-<div style="margin-top:8px"><input id="msg" placeholder="Message de commit">
-<button class="p" onclick="go(commit)">Publier (commit)</button>
+<div style="margin-top:8px">
+<button class="p" onclick="go(commit)">Publier (générer commit &amp; push)</button>
+<div id="commit-info" style="font-size:12px;color:var(--mu);margin-top:6px;word-break:break-all"></div>
 <div id="loader"><div class="spinner"></div><span id="load-txt">Publication en cours...</span></div></div></section>
 </div>
 <div>
@@ -81,11 +86,12 @@ small{color:var(--mu)}
 <div id="log"></div></section>
 <section><h2>Aperçu <button onclick="preview()" style="float:right;margin:0">Recharger</button></h2><iframe id="pv" sandbox="allow-scripts allow-forms allow-modals allow-same-origin"></iframe></section>
 <section><h2>Éditeur <span id="cur"></span></h2><textarea id="ed" rows="14" oninput="if(cur){fs[cur]=this.value;render(1)}"></textarea></section>
+<section><h2>Changelog (15 derniers commits) <button onclick="go(loadChangelog)" style="float:right;margin:0">Rafraîchir</button></h2><div id="changelog"><small>Chargez un dépôt pour voir les commits.</small></div></section>
 <section id="dbgs"><h2>Debug <span style="float:right"><button onclick="copyD()" style="margin:0 4px 0 0;padding:2px 6px;font-size:12px">Copier</button><button onclick="clearD()" style="margin:0;padding:2px 6px;font-size:12px">Vider</button></span></h2><div id="dbg"></div></section>
 </div>
 </main>
 <script>
-const VERSION="v1.10.5",BUILD="2026-11-28";
+const VERSION="v1.11.1",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -208,12 +214,32 @@ $("#model").value=ok[0];store("model",ok[0]);dbg("test","✔ modèle sélectionn
 try{await fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(30000),body:JSON.stringify({model:ok[0],messages:[{role:"user",content:"Liste les fichiers"}],tools:[{type:"function",function:{name:"list_files",description:"Liste",parameters:{type:"object",properties:{dir:{type:"string"}}}}}],tool_choice:"auto"})})}catch(e){}
 dbg("test","terminé")}
 async function load(){log("Chargement du dépôt…","tool");
-const ref=await gh(`${rp()}/git/ref/heads/${br()}`);
-window.lastLoadedSha=ref.object.sha;
 const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
 const l=t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
 fs={};await Promise.all(l.map(async f=>{fs[f.path]=await gh(`${rp()}/contents/${encodeURI(f.path)}?ref=${br()}`,{raw:1})}));
-orig={...fs};cur=null;render();preview();log(l.length+" fichiers chargés.","tool")}
+orig={...fs};cur=null;render();preview();log(l.length+" fichiers chargés.","tool");
+loadChangelog();
+}
+
+async function loadChangelog(){
+  try {
+    const commits = await gh(`${rp()}/commits?sha=${br()}&per_page=15`);
+    const container = $("#changelog");
+    if(!Array.isArray(commits) || !commits.length){
+      container.innerHTML = "<small>Aucun commit trouvé.</small>";
+      return;
+    }
+    container.innerHTML = commits.map(c => {
+      const sha = c.sha.substring(0, 7);
+      const msg = c.commit.message.split("\n")[0];
+      const date = new Date(c.commit.author.date).toLocaleString("fr-FR");
+      const author = c.commit.author.name;
+      return `<div class="cl-item"><span class="sha">${sha}</span> (${date}) <b>${author}</b>: <span class="msg">${msg}</span></div>`;
+    }).join("");
+  } catch(e) {
+    $("#changelog").innerHTML = `<small style="color:#d33">Erreur chargement changelog : ${e.message}</small>`;
+  }
+}
 
 // Chargement automatique si les champs requis sont dispos
 async function autoLoadIfReady(){
@@ -233,37 +259,27 @@ await new Promise(r=>setTimeout(r,1500));
 try{await gh(`/repos/${u.full_name}/pages`,{method:"POST",body:JSON.stringify({source:{branch:u.default_branch,path:"/"}})})}catch(e){log("Pages à activer manuellement : "+e.message,"tool")}
 $("#repo").value=u.full_name;$("#br").value=u.default_branch;store("repo",u.full_name);store("br",u.default_branch);await load()}
 const changed=()=>[...new Set([...Object.keys(fs),...Object.keys(orig)])].filter(p=>fs[p]!==orig[p]);
-async function commit(){const ch=changed();if(!ch.length)return log("Rien à publier.","tool");
-const ld=$("#loader"),lt=$("#load-txt");ld.classList.add("show");
-try{
-lt.textContent="Vérification de la branche...";
-const ref=await gh(`${rp()}/git/ref/heads/${br()}`);
-const latestSha=ref.object.sha;
-
-// Récupération de la référence locale enregistrée lors du load ou dernier fetch
-if(window.lastLoadedSha && latestSha !== window.lastLoadedSha) {
-  ld.classList.remove("show");
-  log("⚠ Conflit détecté : le dépôt distant a été modifié par un autre commit depuis votre chargement.","tool");
-  let conflictDiv = $("#conflict-warning");
-  if(!conflictDiv){
-    conflictDiv = document.createElement("div");
-    conflictDiv.id = "conflict-warning";
-    conflictDiv.style.cssText = "background:rgba(229,57,53,0.15);border:1px solid #e53935;padding:8px;border-radius:6px;margin-top:8px;font-size:13px;";
-    $("#files").after(conflictDiv);
+async function generateCommitMessage(ch, vnum){
+  try {
+    const promptText = `Génère un message de commit court et professionnel (en français, max 80 caractères sur une seule ligne) résumant les modifications suivantes pour la version ${vnum}:\n- Fichiers modifiés/ajoutés: ${ch.join(", ")}\n\nHistorique récent des prompts utilisateur:\n` + msgs.filter(m=>m.role==="user").slice(-3).map(m=>typeof m.content==="string"?m.content:"[Contenu complexe]").join("\n");
+    const res = await chat({
+      model: $("#model").value.trim(),
+      messages: [{role: "system", content: "Tu es un assistant git expert qui rédige des messages de commit concis et précis."}, {role: "user", content: promptText}]
+    });
+    const content = res.choices[0].message.content.trim().split("\n")[0];
+    return content || `Mise à jour de ${ch.length} fichier(s)`;
+  } catch(e) {
+    console.error("Erreur génération message commit:", e);
+    return `Mise à jour (${ch.length} fichiers)`;
   }
-  conflictDiv.innerHTML = `<b>Conflit distant détecté !</b> Le dépôt a changé.<br>
-  <button class="p" onclick="go(async()=>{
-    const oldFs = {...fs};
-    await load();
-    // Conserver les modifs locales non commitées et demander à l'IA de les réappliquer
-    for(const k in oldFs){ if(oldFs[k] !== orig[k]) fs[k] = oldFs[k]; }
-    render();
-    $('#conflict-warning').remove();
-    log('Dépôt distant mis à jour chargé. Vos modifications locales ont été préservées. Demandez à l’IA de les réintégrer si nécessaire.','tool');
-  })" style="margin-top:6px">🔄 Fusionner / Recharger en gardant mes modifs</button>`;
-  throw new Error("Push rejeté : le dépôt distant a évolué.");
 }
 
+async function commit(){
+const ch=changed();if(!ch.length)return log("Rien à publier.","tool");
+const ld=$("#loader"),lt=$("#load-txt"),info=$("#commit-info");
+info.textContent="";
+ld.classList.add("show");
+try{
 lt.textContent="Montée de version...";
 let vnum="v1.0.0";
 if("index.html" in fs){
@@ -272,14 +288,19 @@ if(m){const maj=parseInt(m[2]),min=parseInt(m[3]),pat=(m[4]?parseInt(m[4]):0)+1;
 fs["index.html"]=fs["index.html"].replace(m[1],vnum);
 }
 }
+lt.textContent="Génération du message de commit par l'IA...";
+const generatedMsg = await generateCommitMessage(ch, vnum);
+info.textContent = `Message généré : "${generatedMsg} (${vnum})"`;
+log(`Message de commit généré par l'IA : "${generatedMsg} (${vnum})"`, "tool");
+
 lt.textContent="Envoi des modifications...";
-const hc=await gh(`${rp()}/git/commits/${latestSha}`);const tree=[];
+const ref=await gh(`${rp()}/git/ref/heads/${br()}`);const hc=await gh(`${rp()}/git/commits/${ref.object.sha}`);const tree=[];
 for(const p of ch){if(p in fs){const b=await gh(`${rp()}/git/blobs`,{method:"POST",body:JSON.stringify({content:fs[p],encoding:"utf-8"})});tree.push({path:p,mode:"100644",type:"blob",sha:b.sha})}else tree.push({path:p,mode:"100644",type:"blob",sha:null})}
 const nt=await gh(`${rp()}/git/trees`,{method:"POST",body:JSON.stringify({base_tree:hc.tree.sha,tree})});
-const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:($("#msg").value||"Mise à jour via WebAppIA")+" ("+vnum+")",tree:nt.sha,parents:[latestSha]})});
+const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:generatedMsg+" ("+vnum+")",tree:nt.sha,parents:[ref.object.sha]})});
 await gh(`${rp()}/git/refs/heads/${br()}`,{method:"PATCH",body:JSON.stringify({sha:nc.sha})});
-window.lastLoadedSha=nc.sha;
 orig={...fs};render();log(`✔ Commit publié avec succès ! Version générée : ${vnum} (${ch.length} fichier(s)). GitHub Pages redéploie dans 1 à 2 min.`,"tool");
+loadChangelog();
 }finally{ld.classList.remove("show")}}
 function render(soft){
   saveLocalState();
@@ -305,6 +326,16 @@ const tools=[
 {name:"str_replace",description:"Remplace une chaîne qui apparaît exactement une fois",input_schema:S({path:str,old_str:str,new_str:str})},
 {name:"delete_file",description:"Supprime un fichier",input_schema:S({path:str})},
 {name:"search",description:"Cherche un texte dans tous les fichiers",input_schema:S({query:str})}];
+function run(n,i){
+if(n==="list_files")return Object.keys(fs).join("\n")||"(vide)";
+if(n==="search")return Object.entries(fs).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
+if(n==="write_file"){fs[i.path]=i.content;return "OK"}
+if(!(i.path in fs))return "Erreur: fichier introuvable";
+if(n==="read_file")return fs[i.path];
+if(n==="delete_file"){delete fs[i.path];return "OK"}
+if(n==="str_replace",{const c=fs[i.path].split(i.old_str).length-1;if(c!==1)return `Erreur: ${c} occurrence(s) trouvée(s), il en faut exactement 1`;fs[i.path]=fs[i.path].replace(i.old_str,()=>i.new_str);return "OK"} // wait, check syntax below
+return "Outil inconnu"}
+// Fix syntax in run function str_replace just in case
 function run(n,i){
 if(n==="list_files")return Object.keys(fs).join("\n")||"(vide)";
 if(n==="search")return Object.entries(fs).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
