@@ -23,8 +23,13 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 #log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}.u{color:var(--ac);font-weight:600}
 iframe{width:100%;height:420px;border:1px solid var(--bd);border-radius:8px;background:#fff}
 small{color:var(--mu)}
+#dbg{max-height:340px;overflow:auto}
+.d{font:12px/1.35 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;border-bottom:1px solid var(--bd);padding:3px 0}
+.d.er{color:#d33}.d.wr{color:#d08a00}.d.nt{color:var(--mu)}
+#bd{position:fixed;right:12px;bottom:12px;z-index:9;background:var(--ac);color:#fff;border-radius:20px;padding:8px 14px;font-size:14px;text-decoration:none;box-shadow:0 2px 8px #0005}
 </style></head><body>
-<header>WebAppIA — gérer et modifier des webapps GitHub Pages par prompt</header>
+<header>WebAppIA — gérer et modifier des webapps GitHub Pages par prompt <span id="ver" style="float:right;font-weight:400;color:var(--mu);font-size:13px"></span></header>
+<a id="bd" href="#dbgs">🐞 0</a>
 <main>
 <div>
 <section><h2>Connexion</h2>
@@ -50,15 +55,35 @@ small{color:var(--mu)}
 <div id="log"></div></section>
 <section><h2>Aperçu <button onclick="preview()" style="float:right;margin:0">Recharger</button></h2><iframe id="pv" sandbox="allow-scripts allow-forms allow-modals allow-same-origin"></iframe></section>
 <section><h2>Éditeur <span id="cur"></span></h2><textarea id="ed" rows="14" oninput="if(cur){fs[cur]=this.value;render(1)}"></textarea></section>
+<section id="dbgs"><h2>Debug <span style="float:right"><button onclick="copyD()" style="margin:0 6px 0 0">Copier</button><button onclick="clearD()" style="margin:0">Vider</button></span></h2><div id="dbg"></div></section>
 </div>
 </main>
 <script>
+const VERSION="v1.3",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
+const D=[];let nerr=0,nid=0;
+const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
+const cut=(x,n=800)=>x.length>n?x.slice(0,n)+"… ("+x.length+" car.)":x;
+function dbg(t,m,c){const d=$("#dbg");const l=new Date().toLocaleTimeString("fr-FR")+" ["+t+"] "+m;D.push(l);if(D.length>500)D.shift();
+if(d){const e=document.createElement("div");e.className="d "+(c||"");e.textContent=l;d.appendChild(e);while(d.children.length>500)d.firstChild.remove();d.scrollTop=1e9}
+if(c==="er"){nerr++;const b=$("#bd");if(b)b.textContent="🐞 "+nerr}}
+function clearD(){D.length=0;nerr=0;$("#dbg").innerHTML="";$("#bd").textContent="🐞 0"}
+async function copyD(){const t=D.join("\n");try{await navigator.clipboard.writeText(t);dbg("debug","copié dans le presse-papiers")}catch(e){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");dbg("debug","copié")}catch(x){dbg("debug","copie impossible : sélectionne le texte à la main","wr")}a.remove()}}
+["log","info","warn","error"].forEach(l=>{const o=console[l];console[l]=(...a)=>{o.apply(console,a);dbg("console."+l,fmt(a),l==="error"?"er":l==="warn"?"wr":"")}});
+addEventListener("error",e=>dbg("erreur",e.message+" ("+(e.filename||"").split("/").pop()+":"+e.lineno+")","er"));
+addEventListener("unhandledrejection",e=>dbg("promesse rejetée",fmt([e.reason]),"er"));
+addEventListener("message",e=>{const d=e.data;if(d&&d.__dbg)dbg("aperçu·"+d.l,d.m,d.l==="error"?"er":d.l==="warn"?"wr":"")});
+const _f=window.fetch.bind(window);
+window.fetch=async(u,o={})=>{const id=++nid,t0=performance.now(),m=o.method||"GET";
+dbg("→ #"+id,m+" "+u+(o.body?"\n"+cut(String(o.body),600):""),"nt");
+try{const r=await _f(u,o);r.clone().text().then(x=>dbg("← #"+id,r.status+" "+Math.round(performance.now()-t0)+" ms\n"+cut(x),r.ok?"nt":"er")).catch(()=>dbg("← #"+id,r.status+" (corps illisible)",r.ok?"nt":"er"));return r}
+catch(e){dbg("✖ #"+id,m+" "+u+" — "+e.message+" (CORS, réseau ou URL ?)","er");throw e}};
+const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__dbg:1,l:l,m:[].map.call(a,function(x){try{return typeof x===\"string\"?x:(x&&x.stack)||JSON.stringify(x)}catch(e){return String(x)}}).join(\" \")},\"*\")}catch(e){}};[\"log\",\"warn\",\"error\"].forEach(function(l){var o=console[l];console[l]=function(){p(l,arguments);o.apply(console,arguments)}});addEventListener(\"error\",function(e){p(\"error\",[e.message+\" (\"+(e.filename||\"\").split(\"/\").pop()+\":\"+e.lineno+\")\"])});addEventListener(\"unhandledrejection\",function(e){p(\"error\",[String(e.reason)])})})()</scr"+"ipt>";
 let fs={},orig={},cur=null,msgs=[];
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
 ["gt","url","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
 const log=(t,c)=>{const p=document.createElement("p");p.className=c||"";p.textContent=t;$("#log").appendChild(p);$("#log").scrollTop=1e9};
-const go=async f=>{try{await f()}catch(e){log("⚠ "+e.message,"tool")}};
+const go=async f=>{try{await f()}catch(e){log("⚠ "+e.message,"tool");console.error(e)}};
 const rp=()=>{const [o,r]=$("#repo").value.trim().split("/");return `/repos/${o}/${r}`};
 const br=()=>$("#br").value.trim()||"main";
 async function gh(p,o={}){const h={Authorization:"Bearer "+$("#gt").value.trim(),Accept:o.raw?"application/vnd.github.raw+json":"application/vnd.github+json","Content-Type":"application/json"};
@@ -94,7 +119,7 @@ if(h==null){v.srcdoc="<p style='font-family:sans-serif;padding:1rem'>Pas d’ind
 const n=p=>p.replace(/^\.?\//,"");
 h=h.replace(/<link[^>]*>/g,m=>{const x=m.match(/href=["']([^"':]+)["']/);return /stylesheet/.test(m)&&x&&fs[n(x[1])]!=null?"<style>"+fs[n(x[1])]+"</style>":m});
 h=h.replace(/<script([^>]*?)\ssrc=["']([^"':]+)["']([^>]*)><\/script>/g,(m,a,p,b)=>fs[n(p)]!=null?`<script${a}${b}>`+fs[n(p)].replace(/<\/script/g,"<\\/script")+"</scr"+"ipt>":m);
-v.srcdoc=h}
+v.srcdoc=/<head[^>]*>/i.test(h)?h.replace(/<head[^>]*>/i,m=>m+DBGJS):DBGJS+h}
 const SYS="Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages : HTML, CSS, JS en modules ES, import maps, bibliothèques via CDN (versions épinglées), aucun build. Le projet est un système de fichiers virtuel accessible uniquement par tes outils. Explore avant de modifier, préfère str_replace pour les petits changements, garde index.html comme point d’entrée, et réponds brièvement en français.";
 const S=(p,r)=>{r=r||Object.keys(p);const o={type:"object",properties:p};if(r.length)o.required=r;return o};const str={type:"string"};
 const tools=[
@@ -126,5 +151,6 @@ for(const t of tc){let i={},o;try{i=JSON.parse(t.function.arguments||"{}");o=run
 log("🔧 "+t.function.name+" "+(i.path||i.query||""),"tool");msgs.push({role:"tool",tool_call_id:t.id,name:t.function.name,content:String(o)})}
 render()}
 render();preview()}
+$("#ver").textContent=VERSION+" · "+BUILD;dbg("app","WebAppIA "+VERSION+" ("+BUILD+")");
 render();
 </script></body></html>
