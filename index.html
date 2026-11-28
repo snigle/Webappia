@@ -58,7 +58,7 @@ small{color:var(--mu)}
 <button onclick="go(listModels)">Lister les modèles</button><button onclick="go(testApi)">Tester l’API</button><br>
 <small>Stockés uniquement dans ce navigateur (localStorage).</small></section>
 <section><h2>Dépôt</h2>
-<input id="repo" placeholder="utilisateur/depot">
+<input id="repo" placeholder="utilisateur/depot" value="VOTRE_UTILISATEUR/VOTRE_DEPOT">
 <input id="br" placeholder="branche (main)" value="main">
 <button class="p" onclick="go(load)">Charger</button><br>
 <input id="newname" placeholder="Nouveau dépôt : nom" style="margin-top:8px">
@@ -85,7 +85,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.10.3",BUILD="2026-11-28";
+const VERSION="v1.10.4",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -212,6 +212,19 @@ const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
 const l=t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
 fs={};await Promise.all(l.map(async f=>{fs[f.path]=await gh(`${rp()}/contents/${encodeURI(f.path)}?ref=${br()}`,{raw:1})}));
 orig={...fs};cur=null;render();preview();log(l.length+" fichiers chargés.","tool")}
+
+// Chargement automatique si les champs requis sont dispos
+async function autoLoadIfReady(){
+  const gt = $("#gt").value.trim();
+  const repo = $("#repo").value.trim();
+  if(gt && repo && repo.includes("/")){
+    try {
+      await load();
+    } catch(e) {
+      console.log("Chargement automatique ignoré ou échoué :", e.message);
+    }
+  }
+}
 async function create(){const n=$("#newname").value.trim();if(!n)return;
 const u=await gh("/user/repos",{method:"POST",body:JSON.stringify({name:n,auto_init:true,description:"Créé avec WebAppIA"})});
 await new Promise(r=>setTimeout(r,1500));
@@ -296,4 +309,5 @@ render();preview()}
 $("#ver").textContent=VERSION+" · "+BUILD;dbg("app","WebAppIA "+VERSION+" ("+BUILD+")");
 loadLocalState();
 render();
+autoLoadIfReady();
 </script></body></html>
