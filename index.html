@@ -11,6 +11,8 @@ header{padding:12px 16px;border-bottom:1px solid var(--bd);font-weight:600}
 main{display:grid;grid-template-columns:300px 1fr;gap:12px;padding:12px;max-width:1400px;margin:auto}
 @media(max-width:800px){main{grid-template-columns:1fr}}
 section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+section:has(#pv){padding:0;overflow:hidden}
+section:has(#pv) h2{padding:12px 12px 0 12px;margin-bottom:8px}
 h2{font-size:13px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
 input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%;margin-bottom:6px}
 button{cursor:pointer;width:auto;margin-right:6px}
@@ -21,14 +23,14 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 .M{color:#d08a00}.A{color:#2a9d4a}.D{color:#d33}
 #log{max-height:260px;overflow:auto;font-size:13px}
 #log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}.u{color:var(--ac);font-weight:600}
-iframe{width:100%;height:420px;border:1px solid var(--bd);border-radius:8px;background:#fff}
+iframe{width:100%;height:420px;border:none;background:#fff;display:block}
 small{color:var(--mu)}
 #dbg{max-height:340px;overflow:auto}
 .d{font:12px/1.35 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;border-bottom:1px solid var(--bd);padding:3px 0}
 .d.er{color:#d33}.d.wr{color:#d08a00}.d.nt{color:var(--mu)}
 #bd{position:fixed;right:12px;bottom:12px;z-index:9;background:var(--ac);color:#fff;border-radius:20px;padding:8px 14px;font-size:14px;text-decoration:none;box-shadow:0 2px 8px #0005}
 </style></head><body>
-<header>WebAppIA — gérer et modifier des webapps GitHub Pages par prompt <span id="ver" style="float:right;font-weight:400;color:var(--mu);font-size:13px"></span></header>
+<header><span style="font-size:1.5rem;font-weight:700">WebAppIA</span><br><span style="font-size:0.8rem;color:var(--mu);font-weight:400">Gérer et modifier des webapps GitHub Pages par prompt</span> <span id="ver" style="float:right;font-weight:400;color:var(--mu);font-size:13px"></span></header>
 <a id="bd" href="#dbgs">🐞 0</a>
 <main>
 <div>
@@ -157,7 +159,8 @@ if(h==null){v.srcdoc="<p style='font-family:sans-serif;padding:1rem'>Pas d’ind
 const n=p=>p.replace(/^\.?\//,"");
 h=h.replace(/<link[^>]*>/g,m=>{const x=m.match(/href=["']([^"':]+)["']/);return /stylesheet/.test(m)&&x&&fs[n(x[1])]!=null?"<style>"+fs[n(x[1])]+"</style>":m});
 h=h.replace(/<script([^>]*?)\ssrc=["']([^"':]+)["']([^>]*)><\/script>/g,(m,a,p,b)=>fs[n(p)]!=null?`<script${a}${b}>`+fs[n(p)].replace(/<\/script/g,"<\\/script")+"</scr"+"ipt>":m);
-v.srcdoc=/<head[^>]*>/i.test(h)?h.replace(/<head[^>]*>/i,m=>m+DBGJS):DBGJS+h}
+const inject="<style>body{margin:0!important}</style>"+DBGJS;
+v.srcdoc=/<head[^>]*>/i.test(h)?h.replace(/<head[^>]*>/i,m=>m+inject):inject+h}
 const SYS="Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages : HTML, CSS, JS en modules ES, import maps, bibliothèques via CDN (versions épinglées), aucun build. Le projet est un système de fichiers virtuel accessible uniquement par tes outils. Explore avant de modifier, préfère str_replace pour les petits changements, garde index.html comme point d’entrée, et réponds brièvement en français.";
 const S=(p,r)=>{r=r||Object.keys(p);const o={type:"object",properties:p};if(r.length)o.required=r;return o};const str={type:"string"};
 const tools=[
