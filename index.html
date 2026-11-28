@@ -48,6 +48,8 @@ small{color:var(--mu)}
 <a id="bd" href="#dbgs">🐞 0</a>
 <main>
 <div>
+<section><h2>Sauvegarde Locale <button onclick="if(confirm('Nettoyer toutes les sauvegardes locales ?')) clearLocalState()" style="float:right">Nettoyer</button></h2>
+<small>Résultat courant automatiquement sauvegardé (préfixe <code>webappia_autosave_</code>).</small></section>
 <section><h2>Connexion</h2>
 <input id="gt" type="password" placeholder="Token GitHub (repo)">
 <input id="url" value="https://generativelanguage.googleapis.com/v1beta/openai" placeholder="URL API compatible OpenAI">
@@ -83,7 +85,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.10.2",BUILD="2026-11-28";
+const VERSION="v1.10.3",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -131,6 +133,38 @@ $("#screenshot-name").textContent="";
 $("#screenshot-clear").style.display="none";
 }
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
+const LS_PREFIX = "webappia_autosave_";
+function saveLocalState(){
+  try{
+    const state = {fs, orig, cur, repo: $("#repo").value, branch: $("#br").value, time: new Date().toISOString()};
+    localStorage.setItem(LS_PREFIX + "state", JSON.stringify(state));
+    dbg("autosave","état sauvegardé dans le localStorage","ok");
+  }catch(e){dbg("autosave","erreur lors de la sauvegarde : "+e.message,"wr")}
+}
+function loadLocalState(){
+  try{
+    const raw = localStorage.getItem(LS_PREFIX + "state");
+    if(!raw) return false;
+    const state = JSON.parse(raw);
+    if(state.fs) fs = state.fs;
+    if(state.orig) orig = state.orig;
+    if(state.cur) cur = state.cur;
+    if(state.repo && !$("#repo").value) $("#repo").value = state.repo;
+    if(state.branch && !$("#br").value) $("#br").value = state.branch;
+    dbg("autosave","état restauré depuis le localStorage (sauvegardé le " + new Date(state.time).toLocaleString() + ")","ok");
+    return true;
+  }catch(e){dbg("autosave","erreur lors de la restauration : "+e.message,"er");return false;}
+}
+function clearLocalState(){
+  try{
+    Object.keys(localStorage).forEach(k=>{
+      if(k.startsWith(LS_PREFIX)) localStorage.removeItem(k);
+    });
+    dbg("autosave","données locales nettoyées","ok");
+    log("Données locales nettoyées avec succès.","tool");
+  }catch(e){dbg("autosave","erreur nettoyage : "+e.message,"er")}
+}
+
 ["gt","url","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
 const log=(t,c)=>{const p=document.createElement("p");p.className=c||"";p.textContent=t;$("#log").appendChild(p);$("#log").scrollTop=1e9};
 const go=async f=>{try{await f()}catch(e){log("⚠ "+e.message,"tool");console.error(e)}};
@@ -203,7 +237,9 @@ const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({mess
 await gh(`${rp()}/git/refs/heads/${br()}`,{method:"PATCH",body:JSON.stringify({sha:nc.sha})});
 orig={...fs};render();log(`✔ Commit publié avec succès ! Version générée : ${vnum} (${ch.length} fichier(s)). GitHub Pages redéploie dans 1 à 2 min.`,"tool");
 }finally{ld.classList.remove("show")}}
-function render(soft){const f=$("#files");f.innerHTML="";
+function render(soft){
+  saveLocalState();
+  const f=$("#files");f.innerHTML="";
 [...new Set([...Object.keys(fs),...Object.keys(orig)])].sort().forEach(p=>{const d=document.createElement("div");
 const s=!(p in orig)?"A":!(p in fs)?"D":fs[p]!==orig[p]?"M":"";
 d.innerHTML=(s?`<b class="${s}">${s}</b> `:"")+p.replace(/</g,"&lt;");if(p===cur)d.className="on";
@@ -258,5 +294,6 @@ log("🔧 "+t.function.name+" "+(i.path||i.query||""),"tool");msgs.push({role:"t
 render()}
 render();preview()}
 $("#ver").textContent=VERSION+" · "+BUILD;dbg("app","WebAppIA "+VERSION+" ("+BUILD+")");
+loadLocalState();
 render();
 </script></body></html>
