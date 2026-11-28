@@ -1,7 +1,29 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WebAppIA</title>
+<title>WebAppIA React</title>
+<!-- React & ReactDOM UMD -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<!-- Babel Standalone pour JSX -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<!-- CodeMirror & Addons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/brace-fold.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/xml-fold.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/indent-fold.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+
 <style>
 :root{--bg:#fff;--fg:#1c1c1e;--mu:#6b6b70;--bd:#d9d9de;--ac:#c15f3c;--sf:#f5f5f7}
 @media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f4;--mu:#9a9aa1;--bd:#3a3a3f;--ac:#e07a55;--sf:#26262a}}
@@ -11,8 +33,8 @@ header{padding:12px 16px;border-bottom:1px solid var(--bd);font-weight:600;width
 main{display:grid;grid-template-columns:300px 1fr;gap:12px;padding:12px;width:100%;max-width:100%;margin:0;box-sizing:border-box}
 @media(max-width:800px){main{grid-template-columns:1fr}}
 section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
-section:has(#pv){padding:0;overflow:hidden}
-section:has(#pv) h2{padding:12px 12px 0 12px;margin-bottom:8px}
+section.pv-sec{padding:0;overflow:hidden}
+section.pv-sec h2{padding:12px 12px 0 12px;margin-bottom:8px}
 h2{font-size:13px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
 input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%;margin-bottom:6px}
 button{cursor:pointer;width:auto;margin-right:6px}
@@ -20,10 +42,9 @@ section h2 button{width:auto;margin:0;padding:2px 8px;font-size:11px;font-weight
 button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
 textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 #files div{padding:3px 6px;border-radius:6px;cursor:pointer;font-size:13px;word-break:break-all}
-#files div:hover,#files .on{background:var(--bd)}
+#files div:hover,#files div.on{background:var(--bd)}
 .M{color:#d08a00}.A{color:#2a9d4a}.D{color:#d33}
-#loader{display:none;align-items:center;gap:8px;font-size:13px;color:var(--mu);margin-top:6px}
-#loader.show{display:flex}
+.loader{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mu);margin-top:6px}
 .spinner{width:16px;height:16px;border:2px solid var(--bd);border-top-color:var(--ac);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #log{max-height:260px;overflow:auto;font-size:13px}
@@ -47,228 +68,494 @@ small{color:var(--mu)}
 .d.ok{border-left-color:#43a047;background:rgba(67,160,71,0.08)}
 .d.ok .tag{background:#43a047;color:#fff}
 #bd{position:fixed;right:12px;bottom:12px;z-index:9;background:var(--ac);color:#fff;border-radius:20px;padding:8px 14px;font-size:14px;text-decoration:none;box-shadow:0 2px 8px #0005}
-</style></head><body>
-<header style="width:100%"><span style="font-size:1.5rem;font-weight:700">WebAppIA</span> <span id="js-status" style="font-size:0.75rem;padding:2px 6px;border-radius:4px;background:#43a047;color:#fff">JS Chargé OK</span><br><span style="font-size:0.8rem;color:var(--mu);font-weight:400">Gérer et modifier des webapps GitHub Pages par prompt</span> <span id="ver" style="float:right;font-weight:400;color:var(--mu);font-size:13px"></span></header>
-<a id="bd" href="#dbgs">🐞 0</a>
-<main>
-<div>
-<section><h2>Sauvegarde Locale <button onclick="if(confirm('Nettoyer toutes les sauvegardes locales ?')) clearLocalState()" style="float:right">Nettoyer</button></h2>
-<small>Résultat courant automatiquement sauvegardé (préfixe <code>webappia_autosave_</code>).</small></section>
-<section><h2>Connexion</h2>
-<input id="gt" type="password" placeholder="Token GitHub (repo)">
-<input id="url" value="https://generativelanguage.googleapis.com/v1beta/openai" placeholder="URL API compatible OpenAI">
-<input id="ak" type="password" placeholder="Clé API (Gemini : Google AI Studio)">
-<input id="model" list="ml" value="gemini-3.8-flash" placeholder="Modèle"><datalist id="ml"><option>gemini-3.8-flash</option></datalist>
-<button onclick="go(listModels)">Lister les modèles</button><button onclick="go(testApi)">Tester l’API</button><br>
-<small>Stockés uniquement dans ce navigateur (localStorage).</small></section>
-<section><h2>Dépôt</h2>
-<input id="repo" placeholder="utilisateur/depot" value="VOTRE_UTILISATEUR/VOTRE_DEPOT">
-<input id="br" placeholder="branche (main)" value="main">
-<button class="p" onclick="go(load)">Charger</button><br>
-<input id="newname" placeholder="Nouveau dépôt : nom" style="margin-top:8px">
-<button onclick="go(create)">Créer + Pages</button></section>
-<section><h2>Fichiers</h2><div id="files"></div>
-<div style="margin-top:8px">
-<button class="p" onclick="go(commit)">Publier (commit)</button>
-<div id="loader"><div class="spinner"></div><span id="load-txt">Publication en cours...</span></div></div></section>
-</div>
-<div>
-<section><h2>Prompt</h2>
-<textarea id="prompt" rows="3" placeholder="Ex : crée une to-do list avec stockage local et un thème sombre"></textarea>
-<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
-<input type="file" id="screenshot" accept="image/*" style="display:none" onchange="handleScreenshot(this)">
-<button type="button" onclick="$('#screenshot').click()" style="margin:0;font-size:13px">🖼️ Joindre un screenshot</button>
-<span id="screenshot-name" style="font-size:12px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
-<button type="button" id="screenshot-clear" onclick="clearScreenshot()" style="display:none;margin:0;padding:2px 6px;font-size:11px">✕</button>
-</div>
-<button class="p" onclick="go(agent)">Envoyer</button><button onclick="msgs=[];$('#log').innerHTML=''">Nouvelle conversation</button>
-<div id="log"></div></section>
-<section><h2>Aperçu <button onclick="preview()" style="float:right;margin:0">Recharger</button></h2><iframe id="pv" sandbox="allow-scripts allow-forms allow-modals allow-same-origin"></iframe></section>
-<section><h2>Éditeur <span id="cur"></span></h2><textarea id="ed" rows="14" oninput="if(cur){fs[cur]=this.value;render(1)}"></textarea></section>
-<section id="changelog-section"><h2>Changelog (15 derniers commits) <span style="float:right"><button onclick="go(loadChangelog)" style="margin:0;padding:2px 6px;font-size:12px">Actualiser</button></span></h2><div id="changelog"><small style="color:var(--mu)">Chargez un dépôt pour afficher le changelog.</small></div></section>
-<section id="dbgs"><h2>Debug <span style="float:right"><button onclick="copyD()" style="margin:0 4px 0 0;padding:2px 6px;font-size:12px">Copier</button><button onclick="clearD()" style="margin:0;padding:2px 6px;font-size:12px">Vider</button></span></h2><div id="dbg"></div></section>
-</div>
-</main>
-<script>
-const VERSION="v1.12.1",BUILD="2026-11-28";
-const $=s=>document.querySelector(s);
+.CodeMirror{border:1px solid var(--bd);border-radius:8px;height:350px;font-family:ui-monospace,monospace;font-size:13px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const VERSION="v2.1.1",BUILD="2026-11-28";
+
+// --- GESTIONNAIRE DE LOGS & DEBUG ---
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
 const cut=(x,n=800)=>x.length>n?x.slice(0,n)+"… ("+x.length+" car.)":x;
-function dbg(t,m,c){const d=$("#dbg");const time=new Date().toLocaleTimeString("fr-FR");
-D.push({time,tag:t,msg:m,cls:c||""});if(D.length>500)D.shift();
-if(d){const e=document.createElement("div");e.className="d "+(c||"");
-e.innerHTML=`<span class="time">${time}</span><span class="tag">${t}</span><span class="msg"></span>`;
-e.querySelector(".msg").textContent=m;
-d.appendChild(e);while(d.children.length>500)d.firstChild.remove();d.scrollTop=1e9}
-if(c==="er"){nerr++;const b=$("#bd");if(b)b.textContent="🐞 "+nerr}}
-function clearD(){D.length=0;nerr=0;$("#dbg").innerHTML="";$("#bd").textContent="🐞 0"}
-async function copyD(){const t=D.map(x=>`[${x.time}] [${x.tag}] ${x.msg}`).join("\n");try{await navigator.clipboard.writeText(t);dbg("debug","copié dans le presse-papiers","ok")}catch(e){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");dbg("debug","copié","ok")}catch(x){dbg("debug","copie impossible","wr")}a.remove()}}
+
+function dbg(t,m,c){
+  const time=new Date().toLocaleTimeString("fr-FR");
+  D.push({time,tag:t,msg:m,cls:c||""});
+  if(D.length>500)D.shift();
+  if(c==="er"){nerr++;const b=document.getElementById("bd");if(b)b.textContent="🐞 "+nerr}
+  window.dispatchEvent(new CustomEvent("webappia:dbg",{detail:{D:[...D],nerr}}));
+}
+
 ["log","info","warn","error"].forEach(l=>{const o=console[l];console[l]=(...a)=>{o.apply(console,a);dbg("console."+l,fmt(a),l==="error"?"er":l==="warn"?"wr":"")}});
 addEventListener("error",e=>dbg("erreur",e.message+" ("+(e.filename||"").split("/").pop()+":"+e.lineno+")","er"));
 addEventListener("unhandledrejection",e=>dbg("promesse rejetée",fmt([e.reason]),"er"));
 addEventListener("message",e=>{const d=e.data;if(d&&d.__dbg)dbg("aperçu·"+d.l,d.m,d.l==="error"?"er":d.l==="warn"?"wr":"")});
+
 const _f=window.fetch.bind(window);
-window.fetch=async(u,o={})=>{const id=++nid,t0=performance.now(),m=o.method||"GET",sec=()=>Math.round((performance.now()-t0)/1000);
-dbg("→ #"+id,m+" "+u+(o.body?"\n"+cut(String(o.body),600):""),"nt");
-const ac=new AbortController(),to=setTimeout(()=>ac.abort(),120000);
-const hb=setInterval(()=>dbg("… #"+id,"toujours en attente ("+sec()+" s)","wr"),10000);
-try{const r=await _f(u,{...o,signal:o.signal||ac.signal});clearInterval(hb);clearTimeout(to);
-dbg("← #"+id+" en-têtes",r.status+" "+r.statusText+" après "+sec()+" s",r.ok?"ok":"er");
-r.clone().text().then(x=>dbg("← #"+id+" corps",cut(x),r.ok?"nt":"er")).catch(e=>dbg("← #"+id+" corps","illisible : "+e.message,"er"));return r}
-catch(e){clearInterval(hb);clearTimeout(to);dbg("✖ #"+id,m+" "+u+" — "+(e.name==="AbortError"?"requête annulée":e.message),"er");throw e}};
+window.fetch=async(u,o={})=>{
+  const id=++nid,t0=performance.now(),m=o.method||"GET",sec=()=>Math.round((performance.now()-t0)/1000);
+  dbg("→ #"+id,m+" "+u+(o.body?"\n"+cut(String(o.body),600):""),"nt");
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),120000);
+  const hb=setInterval(()=>dbg("… #"+id,"toujours en attente ("+sec()+" s)","wr"),10000);
+  try{const r=await _f(u,{...o,signal:o.signal||ac.signal});clearInterval(hb);clearTimeout(to);
+  dbg("← #"+id+" en-têtes",r.status+" "+r.statusText+" après "+sec()+" s",r.ok?"ok":"er");
+  r.clone().text().then(x=>dbg("← #"+id+" corps",cut(x),r.ok?"nt":"er")).catch(e=>dbg("← #"+id+" corps","illisible : "+e.message,"er"));return r}
+  catch(e){clearInterval(hb);clearTimeout(to);dbg("✖ #"+id,m+" "+u+" — "+(e.name==="AbortError"?"requête annulée":e.message),"er");throw e}
+};
+
 const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__dbg:1,l:l,m:[].map.call(a,function(x){try{return typeof x===\"string\"?x:(x&&x.stack)||JSON.stringify(x)}catch(e){return String(x)}}).join(\" \"),\"*\")}catch(e){}};[\"log\",\"warn\",\"error\"].forEach(function(l){var o=console[l];console[l]=function(){p(l,arguments);o.apply(console,arguments)}});addEventListener(\"error\",function(e){p(\"error\",[e.message+\" (\"+(e.filename||\"\").split(\"/\").pop()+\":\"+e.lineno+\")\"])});addEventListener(\"unhandledrejection\",function(e){p(\"error\",[String(e.reason)])})})()</scr"+"ipt>";
-let fs={},orig={},cur=null,msgs=[],currentScreenshot=null;
-function handleScreenshot(input){
-const file=input.files[0];if(!file)return;
-const reader=new FileReader();
-reader.onload=e=>{currentScreenshot=e.target.result;$("#screenshot-name").textContent=file.name;$("#screenshot-clear").style.display="inline-block";dbg("screenshot","image chargée : "+file.name,"ok")};
-reader.readAsDataURL(file);
-}
-function clearScreenshot(){currentScreenshot=null;$("#screenshot").value="";$("#screenshot-name").textContent="";$("#screenshot-clear").style.display="none"}
-const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
-const LS_PREFIX = "webappia_autosave_";
-function saveLocalState(){try{const state={fs,orig,cur,repo:$("#repo").value,branch:$("#br").value,time:new Date().toISOString()};localStorage.setItem(LS_PREFIX+"state",JSON.stringify(state));dbg("autosave","état sauvegardé","ok")}catch(e){}}
-function loadLocalState(){try{const raw=localStorage.getItem(LS_PREFIX+"state");if(!raw)return false;const state=JSON.parse(raw);if(state.fs)fs=state.fs;if(state.orig)orig=state.orig;if(state.cur)cur=state.cur;if(state.repo&&!$("#repo").value)$("#repo").value=state.repo;if(state.branch&&!$("#br").value)$("#br").value=state.branch;dbg("autosave","état restauré","ok");return true}catch(e){return false}}
-function clearLocalState(){try{Object.keys(localStorage).forEach(k=>{if(k.startsWith(LS_PREFIX))localStorage.removeItem(k)});dbg("autosave","nettoyé","ok");log("Données locales nettoyées.","tool")}catch(e){}}
 
-["gt","url","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
-const log=(t,c)=>{const p=document.createElement("p");p.className=c||"";p.textContent=t;$("#log").appendChild(p);$("#log").scrollTop=1e9};
-const go=async f=>{try{await f()}catch(e){log("⚠ "+e.message,"tool");console.error(e)}};
-const rp=()=>{const [o,r]=$("#repo").value.trim().split("/");return `/repos/${o}/${r}`};
-const br=()=>$("#br").value.trim()||"main";
-async function gh(p,o={}){const h={Authorization:"Bearer "+$("#gt").value.trim(),Accept:o.raw?"application/vnd.github.raw+json":"application/vnd.github+json","Content-Type":"application/json"};
-const r=await fetch("https://api.github.com"+p,{method:o.method,body:o.body,headers:h});
-if(!r.ok)throw new Error("GitHub "+r.status+" "+(await r.text()).slice(0,160));
-return o.raw?r.text():r.status===204?null:r.json()}
-let models=[];
-const apiBase=()=>$("#url").value.trim().replace(/\/$/,"");
-async function listModels(){const r=await fetch(apiBase()+"/models",{headers:{Authorization:"Bearer "+$("#ak").value.trim()}});
-const j=await r.json();if(!r.ok)throw new Error("Liste des modèles : "+r.status);
-const ids=(j.data||j.models||[]).map(x=>(x.id||x.name||"").replace(/^models\//,""));
-const bad=/(tts|image|embed|live|audio|vision|robotics|computer|learnlm|aqa|imagen|veo|gemma|native|transcribe|omni|nano|decision|genie|antigravity|research|customtools|lyria)/i,sc=n=>/lite/.test(n)?0:/flash/.test(n)?1:/pro/.test(n)?3:2,vr=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1]);
-models=ids.filter(n=>/^gemini/.test(n)&&/flash|lite|pro/.test(n)&&!bad.test(n)).sort((a,b)=>sc(a)-sc(b)||(/preview|exp/.test(a)-/preview|exp/.test(b))||vr(b)-vr(a)||b.localeCompare(a));
-$("#ml").innerHTML=models.map(n=>"<option>"+n+"</option>").join("");
-if(!models.length)return dbg("modèles","aucun modèle gemini trouvé","wr");
-$("#model").value=models[0];store("model",models[0]);dbg("modèles","sélectionné : "+models[0])}
-const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const tmo=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
-async function chat(body){const order=[body.model,...models.filter(x=>x!==body.model)].slice(0,4);
-for(const mdl of order){for(let t=0;t<3;t++){
-let r;try{r=await fetch(apiBase()+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},signal:tmo(30000),body:JSON.stringify({...body,model:mdl})})}catch(e){if(e.name==="AbortError"){break}throw e}
-if(r.ok){if(mdl!==body.model){$("#model").value=mdl}return r.json()}
-const d=await r.json().catch(()=>({})),e=(Array.isArray(d)?d[0]:d).error||{};
-if(r.status===429||r.status===404){break}
-if(r.status===503||r.status===500){await wait(2500*(t+1));continue}
-throw new Error(mdl+" : "+(e.message||r.status))}
+// --- COMPOSANTS REACT ---
+
+function Header() {
+  return (
+    <header style={{width:"100%"}}>
+      <span style={{fontSize:"1.5rem",fontWeight:700}}>WebAppIA</span>{" "}
+      <span style={{fontSize:"0.75rem",padding:"2px 6px",borderRadius:4,background:"#43a047",color:"#fff"}}>React & CodeMirror OK</span><br/>
+      <span style={{fontSize:"0.8rem",color:"var(--mu)",fontWeight:400}}>Gérer et modifier des webapps GitHub Pages par prompt</span>{" "}
+      <span style={{float:"right",fontWeight:400,color:"var(--mu)",fontSize:13}}>{VERSION} · {BUILD}</span>
+    </header>
+  );
 }
-throw new Error("Modèles indisponibles.")}
-async function testApi(){await listModels();const b=apiBase(),H={Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},c=models.slice(0,8);
-const res=await Promise.all(c.map(async m=>{try{const r=await fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(20000),body:JSON.stringify({model:m,messages:[{role:"user",content:"Bonjour"}]})});return r.ok}catch(e){return false}}));
-const ok=c.filter((m,k)=>res[k]);if(!ok.length)return;
-$("#model").value=ok[0];store("model",ok[0]);dbg("test","ok : "+ok[0])}
-async function load(){log("Chargement…","tool");
-const ref=await gh(`${rp()}/git/ref/heads/${br()}`);
-window.lastLoadedSha=ref.object.sha;
-const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
-const l=t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
-fs={};await Promise.all(l.map(async f=>{fs[f.path]=await gh(`${rp()}/contents/${encodeURI(f.path)}?ref=${br()}`,{raw:1})}));
-orig={...fs};cur=null;render();preview();log(l.length+" fichiers chargés.","tool");
-try{await loadChangelog();}catch(e){}
+
+function EditorComponent({cur, fs, onContentChange}) {
+  const textareaRef = React.useRef(null);
+  const editorInstance = React.useRef(null);
+
+  React.useEffect(() => {
+    if (!textareaRef.current) return;
+    if (!editorInstance.current) {
+      editorInstance.current = CodeMirror.fromTextArea(textareaRef.current, {
+        lineNumbers: true,
+        mode: "htmlmixed",
+        theme: "dracula",
+        lineWrapping: true,
+        foldGutter: true,
+        gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+        matchBrackets: true,
+        autoCloseBrackets: true
+      });
+      editorInstance.current.on("change", (inst) => {
+        if (cur) {
+          onContentChange(cur, inst.getValue());
+        }
+      });
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!editorInstance.current) return;
+    const val = cur && fs[cur] !== undefined ? fs[cur] : "";
+    if (editorInstance.current.getValue() !== val) {
+      editorInstance.current.setValue(val);
+    }
+    if (cur) {
+      const ext = cur.split('.').pop();
+      let mode = "htmlmixed";
+      if (ext === "js" || ext === "mjs") mode = "javascript";
+      else if (ext === "css") mode = "css";
+      else if (ext === "json") mode = "application/json";
+      editorInstance.current.setOption("mode", mode);
+    }
+  }, [cur, fs]);
+
+  return (
+    <section>
+      <h2>Éditeur <span>{cur ? `— ${cur}` : ""}</span></h2>
+      <textarea ref={textareaRef} rows="14" />
+    </section>
+  );
 }
-async function loadChangelog(){
-  const cl=$("#changelog");cl.innerHTML="<small>Chargement...</small>";
-  try{
-    const commits=await gh(`${rp()}/commits?sha=${br()}&per_page=15`);
-    if(!commits||!commits.length){cl.innerHTML="<small>Aucun commit.</small>";return;}
-    cl.innerHTML="";
-    commits.forEach(c=>{
-      const msg=c.commit.message.split("\n")[0];
-      const date=new Date(c.commit.author.date).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"});
-      const shaShort=c.sha.slice(0,7);
-      const item=document.createElement("div");
-      item.className="commit-item";
-      item.innerHTML=`<span class="commit-msg">${msg.replace(/</g,"&lt;")}</span><span class="commit-meta"><code>${shaShort}</code> · ${date}</span>`;
-      cl.appendChild(item);
+
+function App() {
+  const [gt, setGt] = React.useState(()=>localStorage.getItem("gt")||"");
+  const [url, setUrl] = React.useState(()=>localStorage.getItem("url")||"https://generativelanguage.googleapis.com/v1beta/openai");
+  const [ak, setAk] = React.useState(()=>localStorage.getItem("ak")||"");
+  const [model, setModel] = React.useState(()=>localStorage.getItem("model")||"gemini-2.5-flash");
+  const [repo, setRepo] = React.useState(()=>localStorage.getItem("repo")||"VOTRE_UTILISATEUR/VOTRE_DEPOT");
+  const [branch, setBranch] = React.useState(()=>localStorage.getItem("br")||"main");
+  const [newName, setNewName] = React.useState("");
+
+  const [models, setModels] = React.useState(["gemini-2.5-flash"]);
+  const [fs, setFs] = React.useState({});
+  const [orig, setOrig] = React.useState({});
+  const [cur, setCur] = React.useState(null);
+  const [logs, setLogs] = React.useState([]);
+  const [changelog, setChangelog] = React.useState([]);
+  const [loading, setLoading] = React.useState(false);
+  const [loadText, setLoadText] = React.useState("Publication en cours...");
+  const [prompt, setPrompt] = React.useState("");
+  const [screenshot, setScreenshot] = React.useState(null);
+  const [screenshotName, setScreenshotName] = React.useState("");
+  const [fileSearch, setFileSearch] = React.useState("");
+  const [nerr, setNerr] = React.useState(0);
+
+  // Sync inputs to localStorage
+  React.useEffect(()=>{localStorage.setItem("gt", gt)}, [gt]);
+  React.useEffect(()=>{localStorage.setItem("url", url)}, [url]);
+  React.useEffect(()=>{localStorage.setItem("ak", ak)}, [ak]);
+  React.useEffect(()=>{localStorage.setItem("model", model)}, [model]);
+  React.useEffect(()=>{localStorage.setItem("repo", repo)}, [repo]);
+  React.useEffect(()=>{localStorage.setItem("br", branch)}, [branch]);
+
+  // Autosave & Preview update
+  React.useEffect(()=>{
+    try{
+      const state = {fs, orig, cur, repo, branch, time: new Date().toISOString()};
+      localStorage.setItem("webappia_autosave_state", JSON.stringify(state));
+    }catch(e){}
+    updatePreview();
+  }, [fs, cur]);
+
+  // Load initial autosave
+  React.useEffect(()=>{
+    try{
+      const raw = localStorage.getItem("webappia_autosave_state");
+      if(raw){
+        const state = JSON.parse(raw);
+        if(state.fs) setFs(state.fs);
+        if(state.orig) setOrig(state.orig);
+        if(state.cur) setCur(state.cur);
+        else if(state.fs && state.fs["index.html"]) setCur("index.html");
+      }
+    }catch(e){}
+  }, []);
+
+  const addLog = (text, cls="") => {
+    setLogs(prev=>[...prev, {text, cls}]);
+  };
+
+  const updatePreview = () => {
+    let h = fs["index.html"];
+    const pv = document.getElementById("pv");
+    if(!pv) return;
+    if(h == null){ pv.srcdoc = "Pas d'index.html"; return; }
+    const n = p => p.replace(/^\.?\//,"");
+    h = h.replace(/<link[^>]*>/g, m => {
+      const x = m.match(/href=["']([^"':]+)["']/);
+      return /stylesheet/.test(m) && x && fs[n(x[1])] != null ? "<style>"+fs[n(x[1])]+"</style>" : m;
     });
-  }catch(e){cl.innerHTML=`<small style="color:#e53935">Erreur : ${e.message}</small>`;}
-}
-async function autoLoadIfReady(){
-  const gt=$("#gt").value.trim(),repo=$("#repo").value.trim();
-  if(gt&&repo&&repo.includes("/"))try{await load();}catch(e){}
-}
-async function create(){const n=$("#newname").value.trim();if(!n)return;
-const u=await gh("/user/repos",{method:"POST",body:JSON.stringify({name:n,auto_init:true,description:"WebAppIA"})});
-await new Promise(r=>setTimeout(r,1500));
-try{await gh(`/repos/${u.full_name}/pages`,{method:"POST",body:JSON.stringify({source:{branch:u.default_branch,path:"/"}})})}catch(e){}
-$("#repo").value=u.full_name;$("#br").value=u.default_branch;store("repo",u.full_name);store("br",u.default_branch);await load()}
-const changed=()=>[...new Set([...Object.keys(fs),...Object.keys(orig)])].filter(p=>fs[p]!==orig[p]);
-async function commit(){const ch=changed();if(!ch.length)return log("Rien à publier.","tool");
-const ld=$("#loader"),lt=$("#load-txt");ld.classList.add("show");
-try{
-const ref=await gh(`${rp()}/git/ref/heads/${br()}`);const latestSha=ref.object.sha;
-let vnum="v1.0.0";
-if("index.html" in fs){
-const m=fs["index.html"].match(/VERSION\s*=\s*["'](v?(\d+)\.(\d+)(?:\.(\d+))?)["']/i);
-if(m){const maj=parseInt(m[2]),min=parseInt(m[3]),pat=(m[4]?parseInt(m[4]):0)+1;vnum=`v${maj}.${min}.${pat}`;fs["index.html"]=fs["index.html"].replace(m[1],vnum)}
-}
-const hc=await gh(`${rp()}/git/commits/${latestSha}`);const tree=[];
-for(const p of ch){if(p in fs){const b=await gh(`${rp()}/git/blobs`,{method:"POST",body:JSON.stringify({content:fs[p],encoding:"utf-8"})});tree.path=p;tree.push({path:p,mode:"100644","type":"blob",sha:b.sha})}else tree.push({path:p,mode:"100644","type":"blob",sha:null})}
-const nt=await gh(`${rp()}/git/trees`,{method:"POST",body:JSON.stringify({base_tree:hc.tree.sha,tree})});
-const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:"Mise à jour ("+vnum+")",tree:nt.sha,parents:[latestSha]})});
-await gh(`${rp()}/git/refs/heads/${br()}`,{method:"PATCH",body:JSON.stringify({sha:nc.sha})});
-window.lastLoadedSha=nc.sha;orig={...fs};render();log(`✔ Publié : ${vnum}`,"tool");
-try{await loadChangelog();}catch(e){}
-}finally{ld.classList.remove("show")}}
-function render(soft){
-  saveLocalState();
-  const f=$("#files");f.innerHTML="";
-  [...new Set([...Object.keys(fs),...Object.keys(orig)])].sort().forEach(p=>{const d=document.createElement("div");
-  const s=!(p in orig)?"A":!(p in fs)?"D":fs[p]!==orig[p]?"M":"";
-  d.innerHTML=(s?`<b class="${s}">${s}</b> `:"")+p.replace(/</g,"&lt;");if(p===cur)d.className="on";
-  d.onclick=()=>{cur=p;$("#ed").value=fs[p]??"";$("#cur").textContent="— "+p;render()};f.appendChild(d)});
-  if(!soft&&cur&&cur in fs)$("#ed").value=fs[cur]
-}
-function preview(){let h=fs["index.html"];const v=$("#pv");
-if(h==null){v.srcdoc="Pas d'index.html";return}
-const n=p=>p.replace(/^\.?\//,"");
-h=h.replace(/<link[^>]*>/g,m=>{const x=m.match(/href=["']([^"':]+)["']/);return /stylesheet/.test(m)&&x&&fs[n(x[1])]!=null?"<style>"+fs[n(x[1])]+"</style>":m});
-h=h.replace(/<script([^>]*?)\ssrc=["']([^"':]+)["']([^>]*)><\/script>/g,(m,a,p,b)=>fs[n(p)]!=null?`<script${a}${b}>`+fs[n(p)].replace(/<\/script/g,"<\\/script")+"</scr"+"ipt>":m);
-const inject="<style>body{margin:0!important}</style>"+DBGJS;
-v.srcdoc=/<head[^>]*>/i.test(h)?h.replace(/<head[^>]*>/i,m=>m+inject):inject+h}
+    h = h.replace(/<script([^>]*?)\ssrc=["']([^"':]+)["']([^>]*)><\/script>/g, (m, a, p, b) => 
+      fs[n(p)] != null ? `<script${a}${b}>`+fs[n(p)].replace(/<\/script/g,"<\\/script")+"</scr"+"ipt>" : m
+    );
+    const inject = "<style>body{margin:0!important}</style>"+DBGJS;
+    pv.srcdoc = /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + inject) : inject + h;
+  };
 
-const SYS="Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Le projet est un système de fichiers virtuel accessible par tes outils. Explore avant de modifier, préfère str_replace, garde index.html comme point d'entrée, réponds brièvement en français.";
-const S=(p,r)=>{r=r||Object.keys(p);const o={type:"object",properties:p};if(r.length)o.required=r;return o};const str={type:"string"};
-const tools=[
-{name:"list_files",description:"Liste les fichiers",input_schema:S({dir:str},[])},
-{name:"read_file",description:"Lit un fichier",input_schema:S({path:str})},
-{name:"write_file",description:"Écrit un fichier",input_schema:S({path:str,content:str})},
-{name:"str_replace",description:"Remplace du texte",input_schema:S({path:str,old_str:str,new_str:str})},
-{name:"delete_file",description:"Supprime",input_schema:S({path:str})},
-{name:"search",description:"Cherche",input_schema:S({query:str})}];
-function run(n,i){
-if(n==="list_files")return Object.keys(fs).join("\n")||"(vide)";
-if(n==="search")return Object.entries(fs).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
-if(n==="write_file"){fs[i.path]=i.content;return "OK"}
-if(!(i.path in fs))return "Erreur: introuvable";
-if(n==="read_file")return fs[i.path];
-if(n==="delete_file"){delete fs[i.path];return "OK"}
-if(n==="str_replace"){const c=fs[i.path].split(i.old_str).length-1;if(c!==1)return `Erreur: ${c} occ.`;fs[i.path]=fs[i.path].replace(i.old_str,()=>i.new_str);return "OK"}
-return "Inconnu"}
+  const getGhHeaders = (raw=false) => ({
+    Authorization: "Bearer "+gt.trim(),
+    Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
+    "Content-Type": "application/json"
+  });
 
-async function agent(){const p=$("#prompt").value.tight||$("#prompt").value.trim();if(!p&&!currentScreenshot)return;
-let uc=p;if(currentScreenshot){uc=[{type:"text",text:p||"Screenshot :"},{type:"image_url",image_url:{url:currentScreenshot}}]}
-log(p||"[Screenshot]","u");$("#prompt").value="";clearScreenshot();msgs.push({role:"user",content:uc});
-const T=tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:t.input_schema}}));
-for(let k=0;k<20;k++){
-const d=await chat({model:$("#model").value.trim(),messages:[{role:"system",content:SYS},...msgs],tools:T,tool_choice:"auto"});
-const m=d.choices[0].message;msgs.push(m);if(m.content)log(m.content,"ai");
-const tc=m.tool_calls||[];if(!tc.length)break;
-for(const t of tc){let i={},o;try{i=JSON.parse(t.function.arguments||"{}");o=run(t.function.name,i)}catch(e){o="Erreur: "+e.message}
-log("🔧 "+t.function.name+" "+(i.path||i.query||""),"tool");msgs.push({role:"tool",tool_call_id:t.id,name:t.function.name,content:String(o)})}
-render()}
-render();preview()}
+  const getRepoPath = () => {
+    const [o, r] = repo.trim().split("/");
+    return `/repos/${o}/${r}`;
+  };
 
-$("#ver").textContent=VERSION+" · "+BUILD;loadLocalState();
-if(Object.keys(fs).length===0)autoLoadIfReady();else{render();preview()}
-</script></body></html>
+  const handleLoad = async () => {
+    addLog("Chargement…", "tool");
+    const ref = await fetch("https://api.github.com"+getRepoPath()+"/git/ref/heads/"+branch.trim(), {headers: getGhHeaders()}).then(r=>{if(!r.ok)throw new Error("Ref err");return r.json()});
+    const t = await fetch("https://api.github.com"+getRepoPath()+"/git/trees/"+branch.trim()+"?recursive=1", {headers: getGhHeaders()}).then(r=>r.json());
+    const l = t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
+    const newFs = {};
+    await Promise.all(l.map(async f=>{
+      newFs[f.path] = await fetch("https://api.github.com"+getRepoPath()+"/contents/"+encodeURI(f.path)+"?ref="+branch.trim(), {headers: getGhHeaders(true)}).then(r=>r.text());
+    }));
+    setFs(newFs);
+    setOrig({...newFs});
+    if(newFs["index.html"]) setCur("index.html");
+    else if(l.length) setCur(l[0].path);
+    addLog(l.length+" fichiers chargés.", "tool");
+    loadChangelog();
+  };
+
+  const loadChangelog = async () => {
+    try{
+      const res = await fetch("https://api.github.com"+getRepoPath()+"/commits?sha="+branch.trim()+"&per_page=15", {headers: getGhHeaders()});
+      if(!res.ok) return;
+      const commits = await res.json();
+      const list = commits.map(c=>({
+        msg: c.commit.message.split("\n")[0],
+        date: new Date(c.commit.author.date).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}),
+        sha: c.sha.slice(0,7)
+      }));
+      setChangelog(list);
+    }catch(e){}
+  };
+
+  const handleCreateRepo = async () => {
+    if(!newName.trim()) return;
+    const u = await fetch("https://api.github.com/user/repos", {method:"POST", headers:getGhHeaders(), body:JSON.stringify({name:newName, auto_init:true, description:"WebAppIA"})}).then(r=>r.json());
+    await new Promise(r=>setTimeout(r,1500));
+    try{
+      await fetch(`https://api.github.com/repos/${u.full_name}/pages`, {method:"POST", headers:getGhHeaders(), body:JSON.stringify({source:{branch:u.default_branch, path:"/"}})});
+    }catch(e){}
+    setRepo(u.full_name);
+    setBranch(u.default_branch);
+    handleLoad();
+  };
+
+  const handleCommit = async () => {
+    const ch = [...new Set([...Object.keys(fs),...Object.keys(orig)])].filter(p=>fs[p]!==orig[p]);
+    if(!ch.length){ addLog("Rien à publier.", "tool"); return; }
+    setLoading(true);
+    setLoadText("Publication en cours...");
+    try{
+      const ref = await fetch("https://api.github.com"+getRepoPath()+"/git/ref/heads/"+branch.trim(), {headers: getGhHeaders()}).then(r=>r.json());
+      const latestSha = ref.object.sha;
+      let vnum="v1.0.0";
+      if("index.html" in fs){
+        const m = fs["index.html"].match(/VERSION\s*=\s*["'](v?(\d+)\.(\d+)(?:\.(\d+))?)["']/i);
+        if(m){
+          const maj=parseInt(m[2]), min=parseInt(m[3]), pat=(m[4]?parseInt(m[4]):0)+1;
+          vnum=`v${maj}.${min}.${pat}`;
+          setFs(prev => ({...prev, "index.html": prev["index.html"].replace(m[1], vnum)}));
+        }
+      }
+      const hc = await fetch("https://api.github.com"+getRepoPath()+"/git/commits/"+latestSha, {headers: getGhHeaders()}).then(r=>r.json());
+      const tree = [];
+      for(const p of ch){
+        if(p in fs){
+          const b = await fetch("https://api.github.com"+getRepoPath()+"/git/blobs", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({content: fs[p], encoding: "utf-8"})}).then(r=>r.json());
+          tree.push({path: p, mode: "100644", type: "blob", sha: b.sha});
+        }else{
+          tree.push({path: p, mode: "100644", type: "blob", sha: null});
+        }
+      }
+      const nt = await fetch("https://api.github.com"+getRepoPath()+"/git/trees", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({base_tree: hc.tree.sha, tree})}).then(r=>r.json());
+      const nc = await fetch("https://api.github.com"+getRepoPath()+"/git/commits", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({message: "Mise à jour ("+vnum+")", tree: nt.sha, parents: [latestSha]})}).then(r=>r.json());
+      await fetch("https://api.github.com"+getRepoPath()+"/git/refs/heads/"+branch.trim(), {method:"PATCH", headers: getGhHeaders(), body: JSON.stringify({sha: nc.sha})});
+      setOrig({...fs});
+      addLog(`✔ Publié : ${vnum}`, "tool");
+      loadChangelog();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleListModels = async () => {
+    const r = await fetch(url.replace(/\/$/,"")+"/models", {headers:{Authorization:"Bearer "+ak.trim()}});
+    const j = await r.json();
+    const ids = (j.data||j.models||[]).map(x=>(x.id||x.name||"").replace(/^models\//,""));
+    const bad = /(tts|image|embed|live|audio|vision|robotics|computer|learnlm|aqa|imagen|veo|gemma|native|transcribe|omni|nano|decision|genie|antigravity|research|customtools|lyria)/i;
+    const sorted = ids.filter(n=>/^gemini/.test(n)&&/flash|lite|pro/.test(n)&&!bad.test(n));
+    if(sorted.length){ setModels(sorted); setModel(sorted[0]); }
+  };
+
+  const handleScreenshotChange = (e) => {
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      setScreenshot(ev.target.result);
+      setScreenshotName(file.name);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleScreenshotClear = () => {
+    setScreenshot(null);
+    setScreenshotName("");
+  };
+
+  const [msgs, setMsgs] = React.useState([]);
+
+  const runAgentTool = (name, i) => {
+    if(name==="list_files") return Object.keys(fs).join("\n")||"(vide)";
+    if(name==="search") return Object.entries(fs).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
+    if(name==="write_file"){ setFs(prev=>({...prev, [i.path]: i.content})); return "OK"; }
+    if(!(i.path in fs)) return "Erreur: introuvable";
+    if(name==="read_file") return fs[i.path];
+    if(name==="delete_file"){ setFs(prev=>{const cp={...prev}; delete cp[i.path]; return cp;}); return "OK"; }
+    if(name==="str_replace"){
+      const content = fs[i.path];
+      const count = content.split(i.old_str).length - 1;
+      if(count !== 1) return `Erreur: ${count} occ.`;
+      const newContent = content.replace(i.old_str, ()=>i.new_str);
+      setFs(prev=>({...prev, [i.path]: newContent}));
+      return "OK";
+    }
+    return "Inconnu";
+  };
+
+  const handleSendPrompt = async () => {
+    if(!prompt.trim() && !screenshot) return;
+    let uc = prompt;
+    if(screenshot){
+      uc = [{type:"text", text:prompt||"Screenshot :"}, {type:"image_url", image_url:{url:screenshot}}];
+    }
+    addLog(prompt||"[Screenshot]", "u");
+    setPrompt("");
+    handleScreenshotClear();
+    
+    const newMsgs = [...msgs, {role:"user", content:uc}];
+    setMsgs(newMsgs);
+
+    const tools = [
+      {name:"list_files", description:"Liste les fichiers", parameters:{type:"object", properties:{dir:{type:"string"}}, required:[]}},
+      {name:"read_file", description:"Lit un fichier", parameters:{type:"object", properties:{path:{type:"string"}}, required:["path"]}},
+      {name:"write_file", description:"Écrit un fichier", parameters:{type:"object", properties:{path:{type:"string"}, content:{type:"string"}}, required:["path","content"]}},
+      {name:"str_replace", description:"Remplace du texte", parameters:{type:"object", properties:{path:{type:"string"}, old_str:{type:"string"}, new_str:{type:"string"}}, required:["path","old_str","new_str"]}},
+      {name:"delete_file", description:"Supprime", parameters:{type:"object", properties:{path:{type:"string"}}, required:["path"]}},
+      {name:"search", description:"Cherche", parameters:{type:"object", properties:{query:{type:"string"}}, required:["query"]}}
+    ];
+
+    const SYS = "Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Le projet est un système de fichiers virtuel accessible par tes outils. Explore avant de modifier, préfère str_replace, garde index.html comme point d'entrée, réponds brièvement en français.";
+
+    let currentMsgs = [...newMsgs];
+    for(let k=0; k<20; k++){
+      const res = await fetch(url.replace(/\/$/,"")+"/chat/completions", {
+        method:"POST",
+        headers:{Authorization:"Bearer "+ak.trim(),"Content-Type":"application/json"},
+        body:JSON.stringify({model, messages:[{role:"system", content:SYS}, ...currentMsgs], tools:tools.map(t=>({type:"function", function:t})), tool_choice:"auto"})
+      });
+      const d = await res.json();
+      const m = d.choices[0].message;
+      currentMsgs.push(m);
+      if(m.content) addLog(m.content, "ai");
+      const tc = m.tool_calls || [];
+      if(!tc.length) break;
+      for(const t of tc){
+        let i={}, o;
+        try{ i = JSON.parse(t.function.arguments||"{}"); o = runAgentTool(t.function.name, i); }
+        catch(e){ o = "Erreur: "+e.message; }
+        addLog("🔧 "+t.function.name+" "+(i.path||i.query||""), "tool");
+        currentMsgs.push({role:"tool", tool_call_id:t.id, name:t.function.name, content:String(o)});
+      }
+    }
+    setMsgs(currentMsgs);
+  };
+
+  const fileKeys = [...new Set([...Object.keys(fs),...Object.keys(orig)])].sort();
+  const filteredFiles = fileKeys.filter(p => p.toLowerCase().includes(fileSearch.toLowerCase()));
+
+  return (
+    <div>
+      <Header />
+      <a id="bd" href="#dbgs">🐞 {nerr}</a>
+      <main>
+        <div>
+          <section>
+            <h2>Sauvegarde Locale <button onClick={()=>{ clearLocalState(); setFs({}); setOrig({}); setCur(null); addLog("Nettoyé.", "tool"); }} style={{float:"right"}}>Nettoyer</button></h2>
+            <small>Résultat courant automatiquement sauvegardé (préfixe <code>webappia_autosave_</code>).</small>
+          </section>
+          <section>
+            <h2>Connexion</h2>
+            <input type="password" placeholder="Token GitHub (repo)" value={gt} onChange={e=>setGt(e.target.value)} />
+            <input value={url} placeholder="URL API compatible OpenAI" onChange={e=>setUrl(e.target.value)} />
+            <input type="password" placeholder="Clé API (Gemini : Google AI Studio)" value={ak} onChange={e=>setAk(e.target.value)} />
+            <input list="ml" value={model} placeholder="Modèle" onChange={e=>setModel(e.target.value)} />
+            <datalist id="ml">{models.map(m=><option key={m} value={m}/>)}</datalist>
+            <button onClick={handleListModels}>Lister les modèles</button>
+            <button onClick={handleListModels}>Tester l’API</button><br/>
+            <small>Stockés uniquement dans ce navigateur (localStorage).</small>
+          </section>
+          <section>
+            <h2>Dépôt</h2>
+            <input placeholder="utilisateur/depot" value={repo} onChange={e=>setRepo(e.target.value)} />
+            <input placeholder="branche (main)" value={branch} onChange={e=>setBranch(e.target.value)} />
+            <button className="p" onClick={handleLoad}>Charger</button><br/>
+            <input placeholder="Nouveau dépôt : nom" value={newName} onChange={e=>setNewName(e.target.value)} style={{marginTop:8}} />
+            <button onClick={handleCreateRepo}>Créer + Pages</button>
+          </section>
+          <section>
+            <h2>Fichiers</h2>
+            <input type="text" placeholder="🔍 Filtrer les fichiers..." value={fileSearch} onChange={e=>setFileSearch(e.target.value)} style={{marginBottom:8, fontSize:12, padding:"4px 8px"}} />
+            <div id="files" style={{maxHeight:220, overflowY:"auto"}}>
+              {filteredFiles.map(p => {
+                const s = !(p in orig) ? "A" : !(p in fs) ? "D" : fs[p] !== orig[p] ? "M" : "";
+                return (
+                  <div key={p} className={p === cur ? "on" : ""} onClick={()=>setCur(p)}>
+                    {s && <b className={s}>{s} </b>}{p}
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{marginTop:8}}>
+              <button className="p" onClick={handleCommit}>Publier (commit)</button>
+              {loading && <div className="loader"><div className="spinner"></div><span>{loadText}</span></div>}
+            </div>
+          </section>
+        </div>
+        <div>
+          <section>
+            <h2>Prompt & Agent IA</h2>
+            <textarea rows="3" placeholder="Ex : crée une to-do list avec stockage local et un thème sombre" value={prompt} onChange={e=>setPrompt(e.target.value)} />
+            <div style={{display:"flex",gap:6,alignItems:"center",marginBottom:6}}>
+              <input type="file" id="screenshot" accept="image/*" style={{display:"none"}} onChange={handleScreenshotChange} />
+              <button type="button" onClick={()=>document.getElementById("screenshot").click()} style={{margin:0,fontSize:13}}>🖼️ Joindre un screenshot</button>
+              <span style={{fontSize:12,color:"var(--mu)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{screenshotName}</span>
+              {screenshotName && <button type="button" onClick={handleScreenshotClear} style={{margin:0,padding:"2px 6px",fontSize:11}}>✕</button>}
+            </div>
+            <button className="p" onClick={handleSendPrompt}>Envoyer</button>
+            <button onClick={()=>{setMsgs([]); setLogs([]);}}>Nouvelle conversation</button>
+            <div id="log">
+              {logs.map((l,idx)=><p key={idx} className={l.cls}>{l.text}</p>)}
+            </div>
+          </section>
+          <section className="pv-sec">
+            <h2>Aperçu <button onClick={updatePreview} style={{float:"right",margin:0}}>Recharger</button></h2>
+            <iframe id="pv" sandbox="allow-scripts allow-forms allow-modals allow-same-origin"></iframe>
+          </section>
+          <EditorComponent cur={cur} fs={fs} onContentChange={(path, val)=>setFs(prev=>({...prev, [path]: val}))} />
+          <section>
+            <h2>Changelog (15 derniers commits) <span style={{float:"right"}}><button onClick={loadChangelog} style={{margin:0,padding:"2px 6px",fontSize:12}}>Actualiser</button></span></h2>
+            <div id="changelog">
+              {changelog.length === 0 ? <small style={{color:"var(--mu)"}}>Chargez un dépôt pour afficher le changelog.</small> : 
+                changelog.map((c, idx)=>(
+                  <div key={idx} className="commit-item">
+                    <span className="commit-msg">{c.msg}</span>
+                    <span className="commit-meta"><code>{c.sha}</code> · {c.date}</span>
+                  </div>
+                ))
+              }
+            </div>
+          </section>
+          <DebugSection />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function DebugSection() {
+  const [debugs, setDebugs] = React.useState([]);
+
+  React.useEffect(()=>{
+    const handler = e => setDebugs([...e.detail.D]);
+    window.addEventListener("webappia:dbg", handler);
+    return () => window.removeEventListener("webappia:dbg", handler);
+  },[]);
+
+  const copyD = () => {
+    const t = debugs.map(x=>`[${x.time}] [${x.tag}] ${x.msg}`).join("\n");
+    navigator.clipboard.writeText(t);
+  };
+
+  const clearD = () => { setDebugs([]); };
+
+  return (
+    <section id="dbgs">
+      <h2>Debug <span style={{float:"right"}}><button onClick={copyD} style={{margin:"0 4px 0 0",padding:"2px 6px",fontSize:12}}>Copier</button><button onClick={clearD} style={{margin:0,padding:"2px 6px",fontSize:12}}>Vider</button></span></h2>
+      <div id="dbg">
+        {debugs.map((d,idx)=>(
+          <div key={idx} className={"d "+d.cls}>
+            <span className="time">{d.time}</span>
+            <span className="tag">{d.tag}</span>
+            <span className="msg">{d.msg}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
