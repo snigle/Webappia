@@ -59,7 +59,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.3",BUILD="2026-11-28";
+const VERSION="v1.4",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -74,10 +74,14 @@ addEventListener("error",e=>dbg("erreur",e.message+" ("+(e.filename||"").split("
 addEventListener("unhandledrejection",e=>dbg("promesse rejetée",fmt([e.reason]),"er"));
 addEventListener("message",e=>{const d=e.data;if(d&&d.__dbg)dbg("aperçu·"+d.l,d.m,d.l==="error"?"er":d.l==="warn"?"wr":"")});
 const _f=window.fetch.bind(window);
-window.fetch=async(u,o={})=>{const id=++nid,t0=performance.now(),m=o.method||"GET";
+window.fetch=async(u,o={})=>{const id=++nid,t0=performance.now(),m=o.method||"GET",sec=()=>Math.round((performance.now()-t0)/1000);
 dbg("→ #"+id,m+" "+u+(o.body?"\n"+cut(String(o.body),600):""),"nt");
-try{const r=await _f(u,o);r.clone().text().then(x=>dbg("← #"+id,r.status+" "+Math.round(performance.now()-t0)+" ms\n"+cut(x),r.ok?"nt":"er")).catch(()=>dbg("← #"+id,r.status+" (corps illisible)",r.ok?"nt":"er"));return r}
-catch(e){dbg("✖ #"+id,m+" "+u+" — "+e.message+" (CORS, réseau ou URL ?)","er");throw e}};
+const ac=new AbortController(),to=setTimeout(()=>ac.abort(),120000);
+const hb=setInterval(()=>dbg("… #"+id,"toujours en attente ("+sec()+" s), aucune réponse du serveur","wr"),10000);
+try{const r=await _f(u,{...o,signal:o.signal||ac.signal});clearInterval(hb);clearTimeout(to);
+dbg("← #"+id+" en-têtes",r.status+" "+r.statusText+" après "+sec()+" s",r.ok?"nt":"er");
+r.clone().text().then(x=>dbg("← #"+id+" corps",cut(x),r.ok?"nt":"er")).catch(e=>dbg("← #"+id+" corps","illisible : "+e.message,"er"));return r}
+catch(e){clearInterval(hb);clearTimeout(to);dbg("✖ #"+id,m+" "+u+" — "+(e.name==="AbortError"?"délai de 120 s dépassé, requête annulée":e.message+" (CORS, réseau ou URL ?)"),"er");throw e}};
 const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__dbg:1,l:l,m:[].map.call(a,function(x){try{return typeof x===\"string\"?x:(x&&x.stack)||JSON.stringify(x)}catch(e){return String(x)}}).join(\" \")},\"*\")}catch(e){}};[\"log\",\"warn\",\"error\"].forEach(function(l){var o=console[l];console[l]=function(){p(l,arguments);o.apply(console,arguments)}});addEventListener(\"error\",function(e){p(\"error\",[e.message+\" (\"+(e.filename||\"\").split(\"/\").pop()+\":\"+e.lineno+\")\"])});addEventListener(\"unhandledrejection\",function(e){p(\"error\",[String(e.reason)])})})()</scr"+"ipt>";
 let fs={},orig={},cur=null,msgs=[];
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
@@ -142,7 +146,7 @@ async function agent(){const p=$("#prompt").value.trim();if(!p)return;
 log(p,"u");$("#prompt").value="";msgs.push({role:"user",content:p});
 const T=tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:t.input_schema}}));
 for(let k=0;k<20;k++){
-const r=await fetch($("#url").value.trim().replace(/\/$/,"")+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},body:JSON.stringify({model:$("#model").value.trim(),messages:[{role:"system",content:SYS},...msgs],tools:T,tool_choice:"auto"})});
+const r=await fetch($("#url").value.trim().replace(/\/$/,"")+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},body:JSON.stringify({model:$("#model").value.trim(),messages:[{role:"system",content:SYS},...msgs],tools:T,tool_choice:"auto",...(/generativelanguage/.test($("#url").value)?{reasoning_effort:"low"}:{})})});
 const d=await r.json();if(!r.ok)throw new Error((Array.isArray(d)?d[0]:d).error?.message||r.status);
 const m=d.choices[0].message;msgs.push(m);
 if(m.content)log(m.content,"ai");
