@@ -75,7 +75,7 @@ small{color:var(--mu)}
 <div id="root"></div>
 
 <script type="text/babel">
-const VERSION="v2.1.1",BUILD="2026-11-28";
+const VERSION="v2.1.2",BUILD="2026-11-28";
 
 // --- GESTIONNAIRE DE LOGS & DEBUG ---
 const D=[];let nerr=0,nid=0;
@@ -343,7 +343,7 @@ function App() {
     const ch = [...new Set([...Object.keys(fs),...Object.keys(orig)])].filter(p=>fs[p]!==orig[p]);
     if(!ch.length){ addLog("Rien à publier.", "tool"); return; }
     setLoading(true);
-    setLoadText("Publication en cours...");
+    setLoadText("Génération du message de commit par l'IA...");
     try{
       const ref = await fetch("https://api.github.com"+getRepoPath()+"/git/ref/heads/"+branch.trim(), {headers: getGhHeaders()}).then(r=>r.json());
       const latestSha = ref.object.sha;
@@ -356,6 +356,35 @@ function App() {
           setFs(prev => ({...prev, "index.html": prev["index.html"].replace(m[1], vnum)}));
         }
       }
+
+      // Génération du message de commit via l'IA
+      let commitMsg = "Mise à jour (" + vnum + ")";
+      if (ak.trim() && model) {
+        try {
+          const diffSummary = ch.map(p => `- ${p}`).join("\n");
+          const aiRes = await fetch(url.replace(/\/$/,"")+"/chat/completions", {
+            method: "POST",
+            headers: {Authorization: "Bearer "+ak.trim(), "Content-Type": "application/json"},
+            body: JSON.stringify({
+              model,
+              messages: [
+                {role: "system", content: "Tu génères un message de commit git court, concis et en français (max 60 caractères) décrivant ces modifications de fichiers pour une webapp."},
+                {role: "user", content: "Fichiers modifiés ou ajoutés :\n" + diffSummary}
+              ],
+              max_tokens: 50
+            })
+          });
+          const aiData = await aiRes.json();
+          const generated = aiData.choices?.[0]?.message?.content?.trim();
+          if (generated) {
+            commitMsg = generated.replace(/^["']|["']$/g, "") + " (" + vnum + ")";
+          }
+        } catch (e) {
+          // Fallback sur le message par défaut si l'IA échoue
+        }
+      }
+
+      setLoadText("Publication en cours...");
       const hc = await fetch("https://api.github.com"+getRepoPath()+"/git/commits/"+latestSha, {headers: getGhHeaders()}).then(r=>r.json());
       const tree = [];
       for(const p of ch){
@@ -367,10 +396,10 @@ function App() {
         }
       }
       const nt = await fetch("https://api.github.com"+getRepoPath()+"/git/trees", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({base_tree: hc.tree.sha, tree})}).then(r=>r.json());
-      const nc = await fetch("https://api.github.com"+getRepoPath()+"/git/commits", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({message: "Mise à jour ("+vnum+")", tree: nt.sha, parents: [latestSha]})}).then(r=>r.json());
+      const nc = await fetch("https://api.github.com"+getRepoPath()+"/git/commits", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({message: commitMsg, tree: nt.sha, parents: [latestSha]})}).then(r=>r.json());
       await fetch("https://api.github.com"+getRepoPath()+"/git/refs/heads/"+branch.trim(), {method:"PATCH", headers: getGhHeaders(), body: JSON.stringify({sha: nc.sha})});
       setOrig({...fs});
-      addLog(`✔ Publié : ${vnum}`, "tool");
+      addLog(`✔ Publié : ${commitMsg}`, "tool");
       loadChangelog();
     } finally {
       setLoading(false);
