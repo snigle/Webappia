@@ -29,8 +29,9 @@ small{color:var(--mu)}
 <div>
 <section><h2>Connexion</h2>
 <input id="gt" type="password" placeholder="Token GitHub (repo)">
-<input id="ak" type="password" placeholder="Clé API Anthropic">
-<select id="model"><option>claude-sonnet-5-5</option><option>claude-opus-5-5</option><option>claude-haiku-5-5</option></select>
+<input id="url" value="https://generativelanguage.googleapis.com/v1beta/openai" placeholder="URL API compatible OpenAI">
+<input id="ak" type="password" placeholder="Clé API (Gemini : Google AI Studio)">
+<input id="model" value="gemini-3.8-flash" placeholder="Modèle">
 <small>Stockés uniquement dans ce navigateur (localStorage).</small></section>
 <section><h2>Dépôt</h2>
 <input id="repo" placeholder="utilisateur/depot">
@@ -55,7 +56,7 @@ small{color:var(--mu)}
 const $=s=>document.querySelector(s);
 let fs={},orig={},cur=null,msgs=[];
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}};
-["gt","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
+["gt","url","ak","model","repo","br"].forEach(i=>{const v=store(i);if(v)$("#"+i).value=v;$("#"+i).addEventListener("change",e=>store(i,e.target.value))});
 const log=(t,c)=>{const p=document.createElement("p");p.className=c||"";p.textContent=t;$("#log").appendChild(p);$("#log").scrollTop=1e9};
 const go=async f=>{try{await f()}catch(e){log("⚠ "+e.message,"tool")}};
 const rp=()=>{const [o,r]=$("#repo").value.trim().split("/");return `/repos/${o}/${r}`};
@@ -95,9 +96,9 @@ h=h.replace(/<link[^>]*>/g,m=>{const x=m.match(/href=["']([^"':]+)["']/);return 
 h=h.replace(/<script([^>]*?)\ssrc=["']([^"':]+)["']([^>]*)><\/script>/g,(m,a,p,b)=>fs[n(p)]!=null?`<script${a}${b}>`+fs[n(p)].replace(/<\/script/g,"<\\/script")+"</scr"+"ipt>":m);
 v.srcdoc=h}
 const SYS="Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages : HTML, CSS, JS en modules ES, import maps, bibliothèques via CDN (versions épinglées), aucun build. Le projet est un système de fichiers virtuel accessible uniquement par tes outils. Explore avant de modifier, préfère str_replace pour les petits changements, garde index.html comme point d’entrée, et réponds brièvement en français.";
-const S=(p,r)=>({type:"object",properties:p,required:r||Object.keys(p)});const str={type:"string"};
+const S=(p,r)=>{r=r||Object.keys(p);const o={type:"object",properties:p};if(r.length)o.required=r;return o};const str={type:"string"};
 const tools=[
-{name:"list_files",description:"Liste les fichiers du projet",input_schema:S({},[])},
+{name:"list_files",description:"Liste les fichiers du projet",input_schema:S({dir:{type:"string"}},[])},
 {name:"read_file",description:"Lit un fichier",input_schema:S({path:str})},
 {name:"write_file",description:"Crée ou remplace un fichier entier",input_schema:S({path:str,content:str})},
 {name:"str_replace",description:"Remplace une chaîne qui apparaît exactement une fois",input_schema:S({path:str,old_str:str,new_str:str})},
@@ -114,14 +115,15 @@ if(n==="str_replace"){const c=fs[i.path].split(i.old_str).length-1;if(c!==1)retu
 return "Outil inconnu"}
 async function agent(){const p=$("#prompt").value.trim();if(!p)return;
 log(p,"u");$("#prompt").value="";msgs.push({role:"user",content:p});
+const T=tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:t.input_schema}}));
 for(let k=0;k<20;k++){
-const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":$("#ak").value.trim(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true","content-type":"application/json"},body:JSON.stringify({model:$("#model").value,max_tokens:8000,system:SYS,tools,messages:msgs})});
-const d=await r.json();if(!r.ok)throw new Error(d.error?.message||r.status);
-msgs.push({role:"assistant",content:d.content});
-d.content.filter(c=>c.type==="text").forEach(c=>log(c.text,"ai"));
-const tu=d.content.filter(c=>c.type==="tool_use");if(!tu.length)break;
-msgs.push({role:"user",content:tu.map(t=>{let o;try{o=run(t.name,t.input)}catch(e){o="Erreur: "+e.message}
-log("🔧 "+t.name+" "+(t.input.path||t.input.query||""),"tool");return{type:"tool_result",tool_use_id:t.id,content:String(o)}})});
+const r=await fetch($("#url").value.trim().replace(/\/$/,"")+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+$("#ak").value.trim(),"Content-Type":"application/json"},body:JSON.stringify({model:$("#model").value.trim(),messages:[{role:"system",content:SYS},...msgs],tools:T,tool_choice:"auto"})});
+const d=await r.json();if(!r.ok)throw new Error((Array.isArray(d)?d[0]:d).error?.message||r.status);
+const m=d.choices[0].message;msgs.push(m);
+if(m.content)log(m.content,"ai");
+const tc=m.tool_calls||[];if(!tc.length)break;
+for(const t of tc){let i={},o;try{i=JSON.parse(t.function.arguments||"{}");o=run(t.function.name,i)}catch(e){o="Erreur: "+e.message}
+log("🔧 "+t.function.name+" "+(i.path||i.query||""),"tool");msgs.push({role:"tool",tool_call_id:t.id,name:t.function.name,content:String(o)})}
 render()}
 render();preview()}
 render();
