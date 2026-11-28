@@ -85,7 +85,7 @@ small{color:var(--mu)}
 </div>
 </main>
 <script>
-const VERSION="v1.10.4",BUILD="2026-11-28";
+const VERSION="v1.10.5",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -208,6 +208,8 @@ $("#model").value=ok[0];store("model",ok[0]);dbg("test","✔ modèle sélectionn
 try{await fetch(b+"/chat/completions",{method:"POST",headers:H,signal:tmo(30000),body:JSON.stringify({model:ok[0],messages:[{role:"user",content:"Liste les fichiers"}],tools:[{type:"function",function:{name:"list_files",description:"Liste",parameters:{type:"object",properties:{dir:{type:"string"}}}}}],tool_choice:"auto"})})}catch(e){}
 dbg("test","terminé")}
 async function load(){log("Chargement du dépôt…","tool");
+const ref=await gh(`${rp()}/git/ref/heads/${br()}`);
+window.lastLoadedSha=ref.object.sha;
 const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
 const l=t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
 fs={};await Promise.all(l.map(async f=>{fs[f.path]=await gh(`${rp()}/contents/${encodeURI(f.path)}?ref=${br()}`,{raw:1})}));
@@ -234,6 +236,34 @@ const changed=()=>[...new Set([...Object.keys(fs),...Object.keys(orig)])].filter
 async function commit(){const ch=changed();if(!ch.length)return log("Rien à publier.","tool");
 const ld=$("#loader"),lt=$("#load-txt");ld.classList.add("show");
 try{
+lt.textContent="Vérification de la branche...";
+const ref=await gh(`${rp()}/git/ref/heads/${br()}`);
+const latestSha=ref.object.sha;
+
+// Récupération de la référence locale enregistrée lors du load ou dernier fetch
+if(window.lastLoadedSha && latestSha !== window.lastLoadedSha) {
+  ld.classList.remove("show");
+  log("⚠ Conflit détecté : le dépôt distant a été modifié par un autre commit depuis votre chargement.","tool");
+  let conflictDiv = $("#conflict-warning");
+  if(!conflictDiv){
+    conflictDiv = document.createElement("div");
+    conflictDiv.id = "conflict-warning";
+    conflictDiv.style.cssText = "background:rgba(229,57,53,0.15);border:1px solid #e53935;padding:8px;border-radius:6px;margin-top:8px;font-size:13px;";
+    $("#files").after(conflictDiv);
+  }
+  conflictDiv.innerHTML = `<b>Conflit distant détecté !</b> Le dépôt a changé.<br>
+  <button class="p" onclick="go(async()=>{
+    const oldFs = {...fs};
+    await load();
+    // Conserver les modifs locales non commitées et demander à l'IA de les réappliquer
+    for(const k in oldFs){ if(oldFs[k] !== orig[k]) fs[k] = oldFs[k]; }
+    render();
+    $('#conflict-warning').remove();
+    log('Dépôt distant mis à jour chargé. Vos modifications locales ont été préservées. Demandez à l’IA de les réintégrer si nécessaire.','tool');
+  })" style="margin-top:6px">🔄 Fusionner / Recharger en gardant mes modifs</button>`;
+  throw new Error("Push rejeté : le dépôt distant a évolué.");
+}
+
 lt.textContent="Montée de version...";
 let vnum="v1.0.0";
 if("index.html" in fs){
@@ -243,11 +273,12 @@ fs["index.html"]=fs["index.html"].replace(m[1],vnum);
 }
 }
 lt.textContent="Envoi des modifications...";
-const ref=await gh(`${rp()}/git/ref/heads/${br()}`);const hc=await gh(`${rp()}/git/commits/${ref.object.sha}`);const tree=[];
+const hc=await gh(`${rp()}/git/commits/${latestSha}`);const tree=[];
 for(const p of ch){if(p in fs){const b=await gh(`${rp()}/git/blobs`,{method:"POST",body:JSON.stringify({content:fs[p],encoding:"utf-8"})});tree.push({path:p,mode:"100644",type:"blob",sha:b.sha})}else tree.push({path:p,mode:"100644",type:"blob",sha:null})}
 const nt=await gh(`${rp()}/git/trees`,{method:"POST",body:JSON.stringify({base_tree:hc.tree.sha,tree})});
-const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:($("#msg").value||"Mise à jour via WebAppIA")+" ("+vnum+")",tree:nt.sha,parents:[ref.object.sha]})});
+const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:($("#msg").value||"Mise à jour via WebAppIA")+" ("+vnum+")",tree:nt.sha,parents:[latestSha]})});
 await gh(`${rp()}/git/refs/heads/${br()}`,{method:"PATCH",body:JSON.stringify({sha:nc.sha})});
+window.lastLoadedSha=nc.sha;
 orig={...fs};render();log(`✔ Commit publié avec succès ! Version générée : ${vnum} (${ch.length} fichier(s)). GitHub Pages redéploie dans 1 à 2 min.`,"tool");
 }finally{ld.classList.remove("show")}}
 function render(soft){
