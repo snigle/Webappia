@@ -31,6 +31,10 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 iframe{width:100%;height:420px;border:none;background:#fff;display:block}
 small{color:var(--mu)}
 #dbg{max-height:360px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,monospace}
+#changelog{max-height:300px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:13px/1.4 system-ui,sans-serif}
+.commit-item{padding:6px 8px;margin-bottom:4px;border-radius:6px;background:var(--sf);border-left:3px solid var(--ac);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.commit-msg{flex-grow:1;word-break:break-all;font-weight:500}
+.commit-meta{color:var(--mu);font-size:11px;white-space:nowrap}
 .d{display:flex;gap:8px;padding:4px 6px;margin-bottom:4px;border-radius:6px;background:var(--sf);border-left:3px solid var(--mu);word-break:break-all;align-items:baseline}
 .d .time{color:var(--mu);font-size:11px;white-space:nowrap;flex-shrink:0}
 .d .tag{font-weight:600;font-size:11px;padding:1px 5px;border-radius:4px;background:var(--bd);white-space:nowrap;flex-shrink:0}
@@ -64,7 +68,7 @@ small{color:var(--mu)}
 <input id="newname" placeholder="Nouveau dépôt : nom" style="margin-top:8px">
 <button onclick="go(create)">Créer + Pages</button></section>
 <section><h2>Fichiers</h2><div id="files"></div>
-<div style="margin-top:8px"><input id="msg" placeholder="Message de commit">
+<div style="margin-top:8px">
 <button class="p" onclick="go(commit)">Publier (commit)</button>
 <div id="loader"><div class="spinner"></div><span id="load-txt">Publication en cours...</span></div></div></section>
 </div>
@@ -81,11 +85,12 @@ small{color:var(--mu)}
 <div id="log"></div></section>
 <section><h2>Aperçu <button onclick="preview()" style="float:right;margin:0">Recharger</button></h2><iframe id="pv" sandbox="allow-scripts allow-forms allow-modals allow-same-origin"></iframe></section>
 <section><h2>Éditeur <span id="cur"></span></h2><textarea id="ed" rows="14" oninput="if(cur){fs[cur]=this.value;render(1)}"></textarea></section>
+<section id="changelog-section"><h2>Changelog (15 derniers commits) <span style="float:right"><button onclick="go(loadChangelog)" style="margin:0;padding:2px 6px;font-size:12px">Actualiser</button></span></h2><div id="changelog"><small style="color:var(--mu)">Chargez un dépôt pour afficher le changelog.</small></div></section>
 <section id="dbgs"><h2>Debug <span style="float:right"><button onclick="copyD()" style="margin:0 4px 0 0;padding:2px 6px;font-size:12px">Copier</button><button onclick="clearD()" style="margin:0;padding:2px 6px;font-size:12px">Vider</button></span></h2><div id="dbg"></div></section>
 </div>
 </main>
 <script>
-const VERSION="v1.10.5",BUILD="2026-11-28";
+const VERSION="v1.10.6",BUILD="2026-11-28";
 const $=s=>document.querySelector(s);
 const D=[];let nerr=0,nid=0;
 const fmt=a=>[].map.call(a,x=>{try{return typeof x==="string"?x:x instanceof Error?(x.stack||x.message):JSON.stringify(x)}catch(e){return String(x)}}).join(" ");
@@ -213,7 +218,36 @@ window.lastLoadedSha=ref.object.sha;
 const t=await gh(`${rp()}/git/trees/${br()}?recursive=1`);
 const l=t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
 fs={};await Promise.all(l.map(async f=>{fs[f.path]=await gh(`${rp()}/contents/${encodeURI(f.path)}?ref=${br()}`,{raw:1})}));
-orig={...fs};cur=null;render();preview();log(l.length+" fichiers chargés.","tool")}
+orig={...fs};cur=null;render();preview();log(l.length+" fichiers chargés.","tool");
+try{ await loadChangelog(); }catch(e){console.log("Changelog load error", e);}
+}
+
+async function loadChangelog(){
+  const cl = $("#changelog");
+  cl.innerHTML = "<small style='color:var(--mu)'>Chargement des commits...</small>";
+  try {
+    const commits = await gh(`${rp()}/commits?sha=${br()}&per_page=15`);
+    if(!commits || !commits.length){
+      cl.innerHTML = "<small style='color:var(--mu)'>Aucun commit trouvé.</small>";
+      return;
+    }
+    cl.innerHTML = "";
+    commits.forEach(c => {
+      const msg = c.commit.message.split("\n")[0];
+      const date = new Date(c.commit.author.date).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"});
+      const author = c.author ? c.author.login : c.commit.author.name;
+      const shaShort = c.sha.slice(0,7);
+      const item = document.createElement("div");
+      item.className = "commit-item";
+      item.innerHTML = `<span class="commit-msg">${msg.replace(/</g,"&lt;")}</span><span class="commit-meta"><code>${shaShort}</code> · ${date} (${author})</span>`;
+      cl.appendChild(item);
+    });
+    dbg("changelog", "15 derniers commits chargés", "ok");
+  } catch(e) {
+    cl.innerHTML = `<small style="color:#e53935">Erreur de chargement du changelog : ${e.message}</small>`;
+    dbg("changelog", "Erreur : " + e.message, "er");
+  }
+}
 
 // Chargement automatique si les champs requis sont dispos
 async function autoLoadIfReady(){
@@ -272,14 +306,35 @@ if(m){const maj=parseInt(m[2]),min=parseInt(m[3]),pat=(m[4]?parseInt(m[4]):0)+1;
 fs["index.html"]=fs["index.html"].replace(m[1],vnum);
 }
 }
+lt.textContent="Génération du message de commit par l'IA...";
+let commitMsg = "Mise à jour via WebAppIA";
+try {
+  const sessionPrompts = msgs.filter(m => m.role === "user").map(m => typeof m.content === "string" ? m.content : "(screenshot/autre)").join(" | ");
+  if(sessionPrompts){
+    const commitChat = await chat({
+      model: $("#model").value.trim(),
+      messages: [
+        {role: "system", content: "Tu es un assistant qui génère un court message de commit Git (en français, concis, sans guillemets, max 60 caractères) décrivant les changements apportés par l'utilisateur lors de cette session en se basant sur ses prompts."},
+        {role: "user", content: "Voici les prompts de la session : " + sessionPrompts}
+      ]
+    });
+    if(commitChat.choices && commitChat.choices[0] && commitChat.choices[0].message && commitChat.choices[0].message.content){
+      commitMsg = commitChat.choices[0].message.content.trim().replace(/^["']|["']$/g, "");
+    }
+  }
+} catch(e) {
+  console.log("Erreur génération message commit IA :", e);
+}
+
 lt.textContent="Envoi des modifications...";
 const hc=await gh(`${rp()}/git/commits/${latestSha}`);const tree=[];
 for(const p of ch){if(p in fs){const b=await gh(`${rp()}/git/blobs`,{method:"POST",body:JSON.stringify({content:fs[p],encoding:"utf-8"})});tree.push({path:p,mode:"100644",type:"blob",sha:b.sha})}else tree.push({path:p,mode:"100644",type:"blob",sha:null})}
 const nt=await gh(`${rp()}/git/trees`,{method:"POST",body:JSON.stringify({base_tree:hc.tree.sha,tree})});
-const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:($("#msg").value||"Mise à jour via WebAppIA")+" ("+vnum+")",tree:nt.sha,parents:[latestSha]})});
+const nc=await gh(`${rp()}/git/commits`,{method:"POST",body:JSON.stringify({message:commitMsg+" ("+vnum+")",tree:nt.sha,parents:[latestSha]})});
 await gh(`${rp()}/git/refs/heads/${br()}`,{method:"PATCH",body:JSON.stringify({sha:nc.sha})});
 window.lastLoadedSha=nc.sha;
 orig={...fs};render();log(`✔ Commit publié avec succès ! Version générée : ${vnum} (${ch.length} fichier(s)). GitHub Pages redéploie dans 1 à 2 min.`,"tool");
+try{ await loadChangelog(); }catch(e){}
 }finally{ld.classList.remove("show")}}
 function render(soft){
   saveLocalState();
