@@ -32,7 +32,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans
 header{padding:12px 16px;border-bottom:1px solid var(--bd);font-weight:600;width:100%}
 main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;padding:12px;width:100%;max-width:100%;margin:0;box-sizing:border-box}
 @media(max-width:800px){main{grid-template-columns:1fr}}
-section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px;max-width:100%;overflow-x:auto}
+section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
 section.pv-sec{padding:0;overflow:hidden}
 section.pv-sec h2{padding:12px 12px 0 12px;margin-bottom:8px}
 h2{font-size:13px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
@@ -448,19 +448,24 @@ function App() {
 
   const [msgs, setMsgs] = React.useState([]);
 
+  // Copie de travail des fichiers pour l'agent : l'état React `fs` est figé pendant toute la boucle
+  // (closure), donc plusieurs str_replace d'affilée s'écrasaient. On lit/écrit ici, puis on pousse dans l'état.
+  const fsRef = React.useRef({});
+  const commitFs = next => { fsRef.current = next; setFs(next); };
+
   const runAgentTool = (name, i) => {
-    if(name==="list_files") return Object.keys(fs).join("\n")||"(vide)";
-    if(name==="search") return Object.entries(fs).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
-    if(name==="write_file"){ setFs(prev=>({...prev, [i.path]: i.content})); return "OK"; }
-    if(!(i.path in fs)) return "Erreur: introuvable";
-    if(name==="read_file"){ const L=fs[i.path].split("\n"); return i.start ? L.slice(i.start-1, i.end||L.length).map((x,k)=>(i.start+k)+": "+x).join("\n") : fs[i.path]; }
-    if(name==="delete_file"){ setFs(prev=>{const cp={...prev}; delete cp[i.path]; return cp;}); return "OK"; }
+    const F = fsRef.current;
+    if(name==="list_files") return Object.keys(F).join("\n")||"(vide)";
+    if(name==="search") return Object.entries(F).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
+    if(name==="write_file"){ commitFs({...F, [i.path]: i.content}); return "OK"; }
+    if(!(i.path in F)) return "Erreur: introuvable";
+    if(name==="read_file"){ const L=F[i.path].split("\n"); return i.start ? L.slice(i.start-1, i.end||L.length).map((x,k)=>(i.start+k)+": "+x).join("\n") : F[i.path]; }
+    if(name==="delete_file"){ const cp={...F}; delete cp[i.path]; commitFs(cp); return "OK"; }
     if(name==="str_replace"){
-      const content = fs[i.path];
+      const content = F[i.path];
       const count = content.split(i.old_str).length - 1;
-      if(count !== 1) return `Erreur: ${count} occ.`;
-      const newContent = content.replace(i.old_str, ()=>i.new_str);
-      setFs(prev=>({...prev, [i.path]: newContent}));
+      if(count !== 1) return `Erreur: old_str trouvé ${count} fois (il doit apparaître exactement 1 fois). Relis la zone avec read_file puis réessaie.`;
+      commitFs({...F, [i.path]: content.replace(i.old_str, ()=>i.new_str)});
       return "OK";
     }
     return "Inconnu";
@@ -468,6 +473,7 @@ function App() {
 
   const handleSendPrompt = async () => {
     if(!prompt.trim() && !screenshot) return;
+    fsRef.current = fs; // point de départ = fichiers actuels
     let uc = prompt;
     if(screenshot){
       uc = [{type:"text", text:prompt||"Screenshot :"}, {type:"image_url", image_url:{url:screenshot}}];
