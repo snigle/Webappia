@@ -32,7 +32,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans
 header{padding:12px 16px;border-bottom:1px solid var(--bd);font-weight:600;width:100%}
 main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;padding:12px;width:100%;max-width:100%;margin:0;box-sizing:border-box}
 @media(max-width:800px){main{grid-template-columns:1fr}}
-section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px;max-width:100%;overflow-x:auto}
 section.pv-sec{padding:0;overflow:hidden}
 section.pv-sec h2{padding:12px 12px 0 12px;margin-bottom:8px}
 h2{font-size:13px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
@@ -81,7 +81,7 @@ small{color:var(--mu)}
 <div id="root"></div>
 
 <script type="text/babel">
-const VERSION="v2.3.0",BUILD="2026-11-29";
+const VERSION="v2.3.1",BUILD="2026-11-29";
 const SELF_REPO="snigle/webappia";          // dépôt de l'app elle-même (auto-édition)
 const EMBED=window.top!==window.self;        // vrai quand l'app tourne dans l'aperçu d'elle-même
 const DEV_RULES=`RÈGLES DE DÉVELOPPEMENT (à respecter à chaque modification)
