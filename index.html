@@ -81,7 +81,7 @@ small{color:var(--mu)}
 <div id="root"></div>
 
 <script type="text/babel">
-const VERSION="v2.5.0",BUILD="2026-11-29";
+const VERSION="v2.5.3",BUILD="2026-11-29";
 const SELF_REPO="snigle/webappia";          // dépôt de l'app elle-même (auto-édition)
 const EMBED=window.top!==window.self;        // vrai quand l'app tourne dans l'aperçu d'elle-même
 const DEV_RULES=`RÈGLES DE DÉVELOPPEMENT (à respecter à chaque modification)
@@ -187,8 +187,7 @@ const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__d
 function Header() {
   return (
     <header style={{width:"100%"}}>
-      <span style={{fontSize:"1.5rem",fontWeight:700}}>WebAppIA</span>{" "}
-      <span style={{fontSize:"0.75rem",padding:"2px 6px",borderRadius:4,background:"#43a047",color:"#fff"}}>React & CodeMirror OK</span><br/>
+      <span style={{fontSize:"1.5rem",fontWeight:700}}>WebAppIA</span><br/>
       <span style={{fontSize:"0.8rem",color:"var(--mu)",fontWeight:400}}>Gérer et modifier des webapps GitHub Pages par prompt</span>{" "}
       <span style={{float:"right",fontWeight:400,color:"var(--mu)",fontSize:13}}>{VERSION} · {BUILD}</span>
     </header>
@@ -582,7 +581,7 @@ function App() {
     const newMsgs = [...msgs, {role:"user", content:uc}];
     setMsgs(newMsgs);
 
-    const SYS = "Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Dépôt courant : "+repo+". Le projet est un système de fichiers virtuel accessible par tes outils. Méthode : explore (search, read_file ciblé), modifie avec str_replace, puis vérifie. Si un outil renvoie une erreur ou un avertissement de syntaxe, lis le message et corrige au lieu de répéter le même appel. Ne recopie jamais les préfixes « N: » de read_file. Garde index.html comme point d'entrée. Quand tout est fait, réponds par un court résumé en français, sans appeler d'outil.\n\n"+(fs["AGENTS.md"] ? "RÈGLES DU PROJET (AGENTS.md) :\n"+fs["AGENTS.md"] : DEV_RULES);
+    const SYS = "Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Dépôt courant : "+repo+". Le projet est un système de fichiers virtuel accessible par tes outils. Méthode : explore (search, read_file ciblé), modifie avec str_replace, puis vérifie. Ne résume jamais une action ou une modification tant que l'outil de modification (str_replace ou write_file) n'a pas retourné un succès explicite. Si un outil renvoie une erreur ou un avertissement de syntaxe, lis le message et corrige au lieu de répéter le même appel. Ne recopie jamais les préfixes « N: » de read_file. Garde index.html comme point d'entrée. Quand tout est fait, réponds par un court résumé en français, sans appeler d'outil.\n\n"+(fs["AGENTS.md"] ? "RÈGLES DU PROJET (AGENTS.md) :\n"+fs["AGENTS.md"] : DEV_RULES);
     const changedPaths = () => Object.keys({...fsRef.current, ...start}).filter(p=>fsRef.current[p]!==start[p]);
     const ctl = new AbortController(); abortRef.current = ctl; setRunning(true);
     let currentMsgs = [...newMsgs], steps = 0, fixTries = 0, recent = [];
