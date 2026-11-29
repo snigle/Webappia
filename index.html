@@ -48,7 +48,13 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 .spinner{width:16px;height:16px;border:2px solid var(--bd);border-top-color:var(--ac);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #log{max-height:260px;overflow:auto;font-size:13px}
-#log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}.u{color:var(--ac);font-weight:600}
+#log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}#log p.er{color:#d33}
+[hidden]{display:none!important}
+nav.tabs{display:flex;gap:6px;padding:8px 12px 0;border-bottom:1px solid var(--bd);overflow-x:auto}
+nav.tabs button{width:auto;margin:0;border-radius:8px 8px 0 0;border-bottom:none;background:var(--sf);color:var(--mu);white-space:nowrap}
+nav.tabs button.on{background:var(--bg);color:var(--fg);font-weight:600;border-color:var(--ac);margin-bottom:-1px;padding-bottom:9px}
+.page{padding:12px;max-width:680px;margin:0 auto}
+.page #dbg{max-height:70vh}.u{color:var(--ac);font-weight:600}
 iframe{width:100%;height:420px;border:none;background:#fff;display:block}
 small{color:var(--mu)}
 #dbg{max-height:360px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,monospace}
@@ -75,7 +81,21 @@ small{color:var(--mu)}
 <div id="root"></div>
 
 <script type="text/babel">
-const VERSION="v2.1.2",BUILD="2026-11-28";
+const VERSION="v2.3.0",BUILD="2026-11-29";
+const SELF_REPO="snigle/webappia";          // dépôt de l'app elle-même (auto-édition)
+const EMBED=window.top!==window.self;        // vrai quand l'app tourne dans l'aperçu d'elle-même
+const DEV_RULES=`RÈGLES DE DÉVELOPPEMENT (à respecter à chaque modification)
+1. Un seul fichier index.html autonome (HTML+CSS+JS inline), sans build. Pas d'autres fichiers sauf demande explicite (AGENTS.md toléré).
+2. Dans index.html : un <style>, puis un seul <script> découpé en sections délimitées par des commentaires "// ===== NOM =====" (CONFIG, ETAT, UTILITAIRES, API, COMPOSANTS, INIT). Ajouter le code dans la bonne section.
+3. Constante VERSION (semver) et BUILD en tête du script : patch pour un correctif, mineur pour une fonctionnalité. La publication incrémente le patch automatiquement.
+4. Petites fonctions (moins de 40 lignes), une responsabilité chacune, noms explicites en anglais, commentaires courts en français expliquant le pourquoi.
+5. Modifier avec str_replace ciblé, jamais de réécriture complète d'un fichier existant. Relire la zone concernée (read_file avec start/end) avant de la modifier.
+6. Aucun secret en dur (token, clé API) : localStorage uniquement. Échapper tout texte utilisateur affiché.
+7. Bibliothèques externes : via CDN avec version fixée, jamais @latest.
+8. Ne rien casser : le code doit rester syntaxiquement valide et l'app doit démarrer. Vérifier l'aperçu et les erreurs de la section Debug avant de conclure.
+9. Mobile d'abord, thème clair/sombre via variables CSS.
+10. Terminer par un résumé de 1 à 3 phrases de ce qui a changé.
+11. Cas particulier WebAppIA (l'app elle-même, React via Babel standalone) : ne jamais retirer l'éditeur, la publication (handleCommit), la sélection de dépôts, l'aperçu ni le debug, sinon l'app ne pourrait plus se mettre à jour.`;
 
 // --- GESTIONNAIRE DE LOGS & DEBUG ---
 const D=[];let nerr=0,nid=0;
@@ -86,7 +106,7 @@ function dbg(t,m,c){
   const time=new Date().toLocaleTimeString("fr-FR");
   D.push({time,tag:t,msg:m,cls:c||""});
   if(D.length>500)D.shift();
-  if(c==="er"){nerr++;const b=document.getElementById("bd");if(b)b.textContent="🐞 "+nerr}
+  if(c==="er"){nerr++;if(String(t).indexOf("aperçu·")===0)window.__pvErr=(window.__pvErr||0)+1;const b=document.getElementById("bd");if(b)b.textContent="🐞 "+nerr}
   window.dispatchEvent(new CustomEvent("webappia:dbg",{detail:{D:[...D],nerr}}));
 }
 
@@ -176,9 +196,11 @@ function App() {
   const [url, setUrl] = React.useState(()=>localStorage.getItem("url")||"https://generativelanguage.googleapis.com/v1beta/openai");
   const [ak, setAk] = React.useState(()=>localStorage.getItem("ak")||"");
   const [model, setModel] = React.useState(()=>localStorage.getItem("model")||"gemini-2.5-flash");
-  const [repo, setRepo] = React.useState(()=>localStorage.getItem("repo")||"VOTRE_UTILISATEUR/VOTRE_DEPOT");
+  const [repo, setRepo] = React.useState(()=>localStorage.getItem("repo")||SELF_REPO);
   const [branch, setBranch] = React.useState(()=>localStorage.getItem("br")||"main");
   const [newName, setNewName] = React.useState("");
+  const [myRepos, setMyRepos] = React.useState([]);
+  const [tab, setTab] = React.useState(()=>localStorage.getItem("gt") ? "dev" : "settings");
 
   const [models, setModels] = React.useState(["gemini-2.5-flash"]);
   const [fs, setFs] = React.useState({});
@@ -194,6 +216,10 @@ function App() {
   const [fileSearch, setFileSearch] = React.useState("");
   const [nerr, setNerr] = React.useState(0);
 
+  React.useEffect(()=>{
+    if(tab==="dev") setTimeout(()=>{ const e=document.querySelector(".CodeMirror"); if(e && e.CodeMirror) e.CodeMirror.refresh(); }, 0);
+  }, [tab]);
+
   // Sync inputs to localStorage
   React.useEffect(()=>{localStorage.setItem("gt", gt)}, [gt]);
   React.useEffect(()=>{localStorage.setItem("url", url)}, [url]);
@@ -205,14 +231,15 @@ function App() {
   // Autosave & Preview update
   React.useEffect(()=>{
     try{
-      const state = {fs, orig, cur, repo, branch, time: new Date().toISOString()};
-      localStorage.setItem("webappia_autosave_state", JSON.stringify(state));
+      if(!EMBED && Object.keys(fs).length){ const state = {fs, orig, cur, repo, branch, time: new Date().toISOString()};
+      localStorage.setItem("webappia_autosave_state", JSON.stringify(state)); }
     }catch(e){}
     updatePreview();
   }, [fs, cur]);
 
   // Load initial autosave
   React.useEffect(()=>{
+    if(EMBED) return;
     try{
       const raw = localStorage.getItem("webappia_autosave_state");
       if(raw){
@@ -224,45 +251,13 @@ function App() {
       }
     }catch(e){}
     
-    // Charger automatiquement si token et dépôt configurés et valides
+    // Chargement automatique du dépôt configuré
     const savedGt = localStorage.getItem("gt") || "";
     const savedRepo = localStorage.getItem("repo") || "";
     if(savedGt && savedRepo && savedRepo !== "VOTRE_UTILISATEUR/VOTRE_DEPOT"){
-      // Lancer le chargement du repo automatiquement au démarrage
-      setTimeout(() => {
-        // On vérifie si fs est vide pour éviter d'écraser un autosave récent si besoin, ou on charge directement
-        handleLoadStatic(savedGt, savedRepo, localStorage.getItem("br") || "main");
-      }, 300);
+      setTimeout(() => handleLoad(savedRepo, localStorage.getItem("br") || "main"), 300);
     }
   }, []);
-
-  const handleLoadStatic = async (token, targetRepo, targetBranch) => {
-    try {
-      addLog("Chargement automatique du dépôt...", "tool");
-      const [o, r] = targetRepo.trim().split("/");
-      const repoPath = `/repos/${o}/${r}`;
-      const ghHeaders = (raw=false) => ({
-        Authorization: "Bearer "+token.trim(),
-        Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
-        "Content-Type": "application/json"
-      });
-
-      const t = await fetch("https://api.github.com"+repoPath+"/git/trees/"+targetBranch+"?recursive=1", {headers: ghHeaders()}).then(r=>r.json());
-      if(!t.tree) return;
-      const l = t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
-      const newFs = {};
-      await Promise.all(l.map(async f=>{
-        newFs[f.path] = await fetch("https://api.github.com"+repoPath+"/contents/"+encodeURI(f.path)+"?ref="+targetBranch, {headers: ghHeaders(true)}).then(r=>r.text());
-      }));
-      setFs(newFs);
-      setOrig({...newFs});
-      if(newFs["index.html"]) setCur("index.html");
-      else if(l.length) setCur(l[0].path);
-      addLog(l.length+" fichiers chargés automatiquement.", "tool");
-    } catch(err) {
-      addLog("Erreur chargement auto : " + err.message, "er");
-    }
-  };
 
   const addLog = (text, cls="") => {
     setLogs(prev=>[...prev, {text, cls}]);
@@ -272,6 +267,7 @@ function App() {
     let h = fs["index.html"];
     const pv = document.getElementById("pv");
     if(!pv) return;
+    window.__pvErr = 0;
     if(h == null){ pv.srcdoc = "Pas d'index.html"; return; }
     const n = p => p.replace(/^\.?\//,"");
     h = h.replace(/<link[^>]*>/g, m => {
@@ -291,40 +287,55 @@ function App() {
     "Content-Type": "application/json"
   });
 
-  const getRepoPath = () => {
-    const [o, r] = repo.trim().split("/");
-    return `/repos/${o}/${r}`;
-  };
+  const getRepoPath = (r=repo) => { const [o, n] = r.trim().split("/"); return `/repos/${o}/${n}`; };
 
-  const handleLoad = async () => {
-    addLog("Chargement…", "tool");
-    const ref = await fetch("https://api.github.com"+getRepoPath()+"/git/ref/heads/"+branch.trim(), {headers: getGhHeaders()}).then(r=>{if(!r.ok)throw new Error("Ref err");return r.json()});
-    const t = await fetch("https://api.github.com"+getRepoPath()+"/git/trees/"+branch.trim()+"?recursive=1", {headers: getGhHeaders()}).then(r=>r.json());
-    const l = t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
-    const newFs = {};
-    await Promise.all(l.map(async f=>{
-      newFs[f.path] = await fetch("https://api.github.com"+getRepoPath()+"/contents/"+encodeURI(f.path)+"?ref="+branch.trim(), {headers: getGhHeaders(true)}).then(r=>r.text());
-    }));
-    setFs(newFs);
-    setOrig({...newFs});
-    if(newFs["index.html"]) setCur("index.html");
-    else if(l.length) setCur(l[0].path);
-    addLog(l.length+" fichiers chargés.", "tool");
-    loadChangelog();
-  };
-
-  const loadChangelog = async () => {
+  const handleLoad = async (r=repo, b=branch) => {
     try{
-      const res = await fetch("https://api.github.com"+getRepoPath()+"/commits?sha="+branch.trim()+"&per_page=15", {headers: getGhHeaders()});
+      b = b.trim(); addLog("Chargement de "+r+"…", "tool");
+      const api = "https://api.github.com"+getRepoPath(r);
+      const t = await fetch(api+"/git/trees/"+b+"?recursive=1", {headers: getGhHeaders()}).then(x=>x.json());
+      if(!t.tree) throw new Error(t.message || "Arbre introuvable");
+      const l = t.tree.filter(x=>x.type==="blob"&&/\.(html?|css|m?js|json|md|txt|svg|xml)$/i.test(x.path)&&x.size<200000).slice(0,80);
+      const newFs = {};
+      await Promise.all(l.map(async f=>{
+        newFs[f.path] = await fetch(api+"/contents/"+encodeURI(f.path)+"?ref="+b, {headers: getGhHeaders(true)}).then(x=>x.text());
+      }));
+      setRepo(r); setBranch(b); setFs(newFs); setOrig({...newFs});
+      setCur(newFs["index.html"] ? "index.html" : (l[0] && l[0].path) || null);
+      addLog(l.length+" fichiers chargés.", "tool");
+      setTab("dev");
+      loadChangelog(r, b);
+    }catch(err){ addLog("Erreur chargement : "+err.message, "er"); }
+  };
+
+  const loadChangelog = async (r=repo, b=branch) => {
+    try{
+      const res = await fetch("https://api.github.com"+getRepoPath(r)+"/commits?sha="+b.trim()+"&per_page=15", {headers: getGhHeaders()});
       if(!res.ok) return;
       const commits = await res.json();
-      const list = commits.map(c=>({
+      setChangelog(commits.map(c=>({
         msg: c.commit.message.split("\n")[0],
         date: new Date(c.commit.author.date).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"}),
         sha: c.sha.slice(0,7)
-      }));
-      setChangelog(list);
+      })));
     }catch(e){}
+  };
+
+  // Liste les dépôts du compte pour les sélectionner sans les taper
+  const handleMyRepos = async () => {
+    try{
+      const r = await fetch("https://api.github.com/user/repos?per_page=100&sort=pushed", {headers: getGhHeaders()}).then(x=>x.json());
+      if(!Array.isArray(r)) throw new Error(r.message || "Réponse inattendue");
+      setMyRepos(r.map(x=>({n:x.full_name, b:x.default_branch})));
+      addLog(r.length+" dépôts trouvés.", "tool");
+    }catch(err){ addLog("Erreur dépôts : "+err.message, "er"); }
+  };
+
+  const selectRepo = (full, br) => {
+    const dirty = Object.keys({...fs, ...orig}).some(p=>fs[p]!==orig[p]);
+    if(dirty && !confirm("Des modifications ne sont pas publiées. Les abandonner ?")) return;
+    const known = myRepos.find(x=>x.n===full);
+    handleLoad(full, br || (known && known.b) || "main");
   };
 
   const handleCreateRepo = async () => {
@@ -334,26 +345,30 @@ function App() {
     try{
       await fetch(`https://api.github.com/repos/${u.full_name}/pages`, {method:"POST", headers:getGhHeaders(), body:JSON.stringify({source:{branch:u.default_branch, path:"/"}})});
     }catch(e){}
-    setRepo(u.full_name);
-    setBranch(u.default_branch);
-    handleLoad();
+    handleLoad(u.full_name, u.default_branch);
   };
 
   const handleCommit = async () => {
     const ch = [...new Set([...Object.keys(fs),...Object.keys(orig)])].filter(p=>fs[p]!==orig[p]);
     if(!ch.length){ addLog("Rien à publier.", "tool"); return; }
+    // Garde-fou auto-édition : ne pas publier une version qui ne sait plus se publier
+    if(repo===SELF_REPO && fs["index.html"] && !/handleCommit/.test(fs["index.html"])){
+      addLog("✖ Publication bloquée : index.html ne contient plus handleCommit (l'app ne pourrait plus se mettre à jour).", "er"); return;
+    }
+    if((window.__pvErr||0)>0 && !confirm(window.__pvErr+" erreur(s) dans l'aperçu. Publier quand même ?")) return;
     setLoading(true);
     setLoadText("Génération du message de commit par l'IA...");
     try{
       const ref = await fetch("https://api.github.com"+getRepoPath()+"/git/ref/heads/"+branch.trim(), {headers: getGhHeaders()}).then(r=>r.json());
       const latestSha = ref.object.sha;
+      const files={...fs};
       let vnum="v1.0.0";
       if("index.html" in fs){
         const m = fs["index.html"].match(/VERSION\s*=\s*["'](v?(\d+)\.(\d+)(?:\.(\d+))?)["']/i);
         if(m){
           const maj=parseInt(m[2]), min=parseInt(m[3]), pat=(m[4]?parseInt(m[4]):0)+1;
           vnum=`v${maj}.${min}.${pat}`;
-          setFs(prev => ({...prev, "index.html": prev["index.html"].replace(m[1], vnum)}));
+          files["index.html"]=files["index.html"].replace(m[1], vnum); if(!ch.includes("index.html")) ch.push("index.html"); setFs({...files});
         }
       }
 
@@ -388,8 +403,8 @@ function App() {
       const hc = await fetch("https://api.github.com"+getRepoPath()+"/git/commits/"+latestSha, {headers: getGhHeaders()}).then(r=>r.json());
       const tree = [];
       for(const p of ch){
-        if(p in fs){
-          const b = await fetch("https://api.github.com"+getRepoPath()+"/git/blobs", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({content: fs[p], encoding: "utf-8"})}).then(r=>r.json());
+        if(p in files){
+          const b = await fetch("https://api.github.com"+getRepoPath()+"/git/blobs", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({content: files[p], encoding: "utf-8"})}).then(r=>r.json());
           tree.push({path: p, mode: "100644", type: "blob", sha: b.sha});
         }else{
           tree.push({path: p, mode: "100644", type: "blob", sha: null});
@@ -398,7 +413,7 @@ function App() {
       const nt = await fetch("https://api.github.com"+getRepoPath()+"/git/trees", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({base_tree: hc.tree.sha, tree})}).then(r=>r.json());
       const nc = await fetch("https://api.github.com"+getRepoPath()+"/git/commits", {method:"POST", headers: getGhHeaders(), body: JSON.stringify({message: commitMsg, tree: nt.sha, parents: [latestSha]})}).then(r=>r.json());
       await fetch("https://api.github.com"+getRepoPath()+"/git/refs/heads/"+branch.trim(), {method:"PATCH", headers: getGhHeaders(), body: JSON.stringify({sha: nc.sha})});
-      setOrig({...fs});
+      setOrig({...files});
       addLog(`✔ Publié : ${commitMsg}`, "tool");
       loadChangelog();
     } finally {
@@ -438,7 +453,7 @@ function App() {
     if(name==="search") return Object.entries(fs).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
     if(name==="write_file"){ setFs(prev=>({...prev, [i.path]: i.content})); return "OK"; }
     if(!(i.path in fs)) return "Erreur: introuvable";
-    if(name==="read_file") return fs[i.path];
+    if(name==="read_file"){ const L=fs[i.path].split("\n"); return i.start ? L.slice(i.start-1, i.end||L.length).map((x,k)=>(i.start+k)+": "+x).join("\n") : fs[i.path]; }
     if(name==="delete_file"){ setFs(prev=>{const cp={...prev}; delete cp[i.path]; return cp;}); return "OK"; }
     if(name==="str_replace"){
       const content = fs[i.path];
@@ -466,14 +481,14 @@ function App() {
 
     const tools = [
       {name:"list_files", description:"Liste les fichiers", parameters:{type:"object", properties:{dir:{type:"string"}}, required:[]}},
-      {name:"read_file", description:"Lit un fichier", parameters:{type:"object", properties:{path:{type:"string"}}, required:["path"]}},
+      {name:"read_file", description:"Lit un fichier (start/end optionnels : plage de lignes, conseillé pour les gros fichiers)", parameters:{type:"object", properties:{path:{type:"string"}, start:{type:"integer"}, end:{type:"integer"}}, required:["path"]}},
       {name:"write_file", description:"Écrit un fichier", parameters:{type:"object", properties:{path:{type:"string"}, content:{type:"string"}}, required:["path","content"]}},
       {name:"str_replace", description:"Remplace du texte", parameters:{type:"object", properties:{path:{type:"string"}, old_str:{type:"string"}, new_str:{type:"string"}}, required:["path","old_str","new_str"]}},
       {name:"delete_file", description:"Supprime", parameters:{type:"object", properties:{path:{type:"string"}}, required:["path"]}},
       {name:"search", description:"Cherche", parameters:{type:"object", properties:{query:{type:"string"}}, required:["query"]}}
     ];
 
-    const SYS = "Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Le projet est un système de fichiers virtuel accessible par tes outils. Explore avant de modifier, préfère str_replace, garde index.html comme point d'entrée, réponds brièvement en français.";
+    const SYS = "Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Dépôt courant : "+repo+". Le projet est un système de fichiers virtuel accessible par tes outils. Explore avant de modifier, préfère str_replace, garde index.html comme point d'entrée, réponds brièvement en français.\n\n"+(fs["AGENTS.md"] ? "RÈGLES DU PROJET (AGENTS.md) :\n"+fs["AGENTS.md"] : DEV_RULES);
 
     let currentMsgs = [...newMsgs];
     for(let k=0; k<20; k++){
@@ -483,6 +498,7 @@ function App() {
         body:JSON.stringify({model, messages:[{role:"system", content:SYS}, ...currentMsgs], tools:tools.map(t=>({type:"function", function:t})), tool_choice:"auto"})
       });
       const d = await res.json();
+      if(!d.choices){ addLog("Erreur API : "+cut(JSON.stringify(d),300), "er"); break; }
       const m = d.choices[0].message;
       currentMsgs.push(m);
       if(m.content) addLog(m.content, "ai");
@@ -505,11 +521,13 @@ function App() {
   return (
     <div>
       <Header />
-      <a id="bd" href="#dbgs">🐞 {nerr}</a>
-      <main>
-        <div>
+      <a id="bd" href="#" onClick={e=>{e.preventDefault();setTab("debug")}}>🐞 {nerr}</a>
+      <nav className="tabs">
+        {[["dev","💬 Développer"],["settings","⚙️ Réglages"],["debug","🐞 Debug"]].map(([k,l])=><button key={k} className={tab===k?"on":""} onClick={()=>setTab(k)}>{l}</button>)}
+      </nav>
+      <div className="page" hidden={tab!=="settings"}>
           <section>
-            <h2>Sauvegarde Locale <button onClick={()=>{ clearLocalState(); setFs({}); setOrig({}); setCur(null); addLog("Nettoyé.", "tool"); }} style={{float:"right"}}>Nettoyer</button></h2>
+            <h2>Sauvegarde Locale <button onClick={()=>{ localStorage.removeItem("webappia_autosave_state"); setFs({}); setOrig({}); setCur(null); addLog("Nettoyé.", "tool"); }} style={{float:"right"}}>Nettoyer</button></h2>
             <small>Résultat courant automatiquement sauvegardé (préfixe <code>webappia_autosave_</code>).</small>
           </section>
           <section>
@@ -524,15 +542,25 @@ function App() {
             <small>Stockés uniquement dans ce navigateur (localStorage).</small>
           </section>
           <section>
-            <h2>Dépôt</h2>
+            <h2>Dépôt{repo===SELF_REPO && " · auto-édition"}</h2>
             <input placeholder="utilisateur/depot" value={repo} onChange={e=>setRepo(e.target.value)} />
             <input placeholder="branche (main)" value={branch} onChange={e=>setBranch(e.target.value)} />
-            <button className="p" onClick={handleLoad}>Charger</button><br/>
+            <button className="p" onClick={()=>handleLoad()}>Charger</button>
+            <button onClick={handleMyRepos}>Mes dépôts</button>
+            <button onClick={()=>selectRepo(SELF_REPO)}>★ Cette app</button><br/>
+            {myRepos.length>0 && <select value={myRepos.some(x=>x.n===repo)?repo:""} onChange={e=>e.target.value && selectRepo(e.target.value)} style={{marginTop:8}}>
+              <option value="">— Choisir un dépôt ({myRepos.length}) —</option>
+              {myRepos.map(x=><option key={x.n} value={x.n}>{x.n}</option>)}
+            </select>}
             <input placeholder="Nouveau dépôt : nom" value={newName} onChange={e=>setNewName(e.target.value)} style={{marginTop:8}} />
             <button onClick={handleCreateRepo}>Créer + Pages</button>
           </section>
+      </div>
+      <main hidden={tab!=="dev"}>
+        <div>
           <section>
             <h2>Fichiers</h2>
+            <small>{repo}@{branch} · <a href="#" onClick={e=>{e.preventDefault();setTab("settings")}}>changer</a></small>
             <input type="text" placeholder="🔍 Filtrer les fichiers..." value={fileSearch} onChange={e=>setFileSearch(e.target.value)} style={{marginBottom:8, fontSize:12, padding:"4px 8px"}} />
             <div id="files" style={{maxHeight:220, overflowY:"auto"}}>
               {filteredFiles.map(p => {
@@ -562,6 +590,7 @@ function App() {
             </div>
             <button className="p" onClick={handleSendPrompt}>Envoyer</button>
             <button onClick={()=>{setMsgs([]); setLogs([]);}}>Nouvelle conversation</button>
+            <button onClick={()=>{ if(!fs["AGENTS.md"]){ setFs(p=>({...p, "AGENTS.md": "# Règles de développement\n\n"+DEV_RULES})); addLog("AGENTS.md créé (à publier).", "tool"); } setCur("AGENTS.md"); }}>📜 Règles</button>
             <div id="log">
               {logs.map((l,idx)=><p key={idx} className={l.cls}>{l.text}</p>)}
             </div>
@@ -572,7 +601,7 @@ function App() {
           </section>
           <EditorComponent cur={cur} fs={fs} onContentChange={(path, val)=>setFs(prev=>({...prev, [path]: val}))} />
           <section>
-            <h2>Changelog (15 derniers commits) <span style={{float:"right"}}><button onClick={loadChangelog} style={{margin:0,padding:"2px 6px",fontSize:12}}>Actualiser</button></span></h2>
+            <h2>Changelog (15 derniers commits) <span style={{float:"right"}}><button onClick={()=>loadChangelog()} style={{margin:0,padding:"2px 6px",fontSize:12}}>Actualiser</button></span></h2>
             <div id="changelog">
               {changelog.length === 0 ? <small style={{color:"var(--mu)"}}>Chargez un dépôt pour afficher le changelog.</small> : 
                 changelog.map((c, idx)=>(
@@ -584,9 +613,11 @@ function App() {
               }
             </div>
           </section>
-          <DebugSection />
         </div>
       </main>
+      <div className="page" hidden={tab!=="debug"}>
+        <DebugSection />
+      </div>
     </div>
   );
 }
