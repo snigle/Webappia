@@ -30,13 +30,13 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
 header{padding:12px 16px;border-bottom:1px solid var(--bd);font-weight:600;width:100%}
-main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;padding:12px;width:100%;max-width:100%;margin:0;box-sizing:border-box}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;padding:12px;width:100%;max-width:100%;margin:0;box-sizing:border-box;overflow:hidden}
 @media(max-width:800px){main{grid-template-columns:1fr}}
-section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
-section.pv-sec{padding:0;overflow:hidden}
+section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px;max-width:100%;box-sizing:border-box}
+section.pv-sec{padding:0;overflow:hidden;max-width:100%}
 section.pv-sec h2{padding:12px 12px 0 12px;margin-bottom:8px}
 h2{font-size:13px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
-input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%;margin-bottom:6px}
+input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%;margin-bottom:6px;max-width:100%}
 button{cursor:pointer;width:auto;margin-right:6px}
 section h2 button{width:auto;margin:0;padding:2px 8px;font-size:11px;font-weight:400;text-transform:none;letter-spacing:normal}
 button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
@@ -50,7 +50,7 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 #log{max-height:260px;overflow:auto;font-size:13px}
 #log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}#log p.er{color:#d33}
 [hidden]{display:none!important}
-nav.tabs{display:flex;gap:6px;padding:8px 12px 0;border-bottom:1px solid var(--bd);overflow-x:auto}
+nav.tabs{display:flex;gap:6px;padding:8px 12px 0;border-bottom:1px solid var(--bd);overflow-x:auto;width:100%;box-sizing:border-box}
 nav.tabs button{width:auto;margin:0;border-radius:8px 8px 0 0;border-bottom:none;background:var(--sf);color:var(--mu);white-space:nowrap}
 nav.tabs button.on{background:var(--bg);color:var(--fg);font-weight:600;border-color:var(--ac);margin-bottom:-1px;padding-bottom:9px}
 .page{padding:12px;max-width:680px;margin:0 auto}
@@ -81,7 +81,7 @@ small{color:var(--mu)}
 <div id="root"></div>
 
 <script type="text/babel">
-const VERSION="v2.3.1",BUILD="2026-11-29";
+const VERSION="v2.3.3",BUILD="2026-11-29";
 const SELF_REPO="snigle/webappia";          // dépôt de l'app elle-même (auto-édition)
 const EMBED=window.top!==window.self;        // vrai quand l'app tourne dans l'aperçu d'elle-même
 const DEV_RULES=`RÈGLES DE DÉVELOPPEMENT (à respecter à chaque modification)
@@ -134,8 +134,7 @@ const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__d
 function Header() {
   return (
     <header style={{width:"100%"}}>
-      <span style={{fontSize:"1.5rem",fontWeight:700}}>WebAppIA</span>{" "}
-      <span style={{fontSize:"0.75rem",padding:"2px 6px",borderRadius:4,background:"#43a047",color:"#fff"}}>React & CodeMirror OK</span><br/>
+      <span style={{fontSize:"1.5rem",fontWeight:700}}>WebAppIA</span><br/>
       <span style={{fontSize:"0.8rem",color:"var(--mu)",fontWeight:400}}>Gérer et modifier des webapps GitHub Pages par prompt</span>{" "}
       <span style={{float:"right",fontWeight:400,color:"var(--mu)",fontSize:13}}>{VERSION} · {BUILD}</span>
     </header>
