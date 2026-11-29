@@ -30,13 +30,13 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
 header{padding:12px 16px;border-bottom:1px solid var(--bd);font-weight:600;width:100%}
-main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;padding:12px;width:100%;max-width:100%;margin:0;box-sizing:border-box;overflow:hidden}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;padding:12px;width:100%;max-width:100%;margin:0;box-sizing:border-box}
 @media(max-width:800px){main{grid-template-columns:1fr}}
-section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px;max-width:100%;box-sizing:border-box}
-section.pv-sec{padding:0;overflow:hidden;max-width:100%}
+section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+section.pv-sec{padding:0;overflow:hidden}
 section.pv-sec h2{padding:12px 12px 0 12px;margin-bottom:8px}
 h2{font-size:13px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
-input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%;margin-bottom:6px;max-width:100%}
+input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;width:100%;margin-bottom:6px}
 button{cursor:pointer;width:auto;margin-right:6px}
 section h2 button{width:auto;margin:0;padding:2px 8px;font-size:11px;font-weight:400;text-transform:none;letter-spacing:normal}
 button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
@@ -50,7 +50,7 @@ textarea{font-family:ui-monospace,monospace;font-size:13px;resize:vertical}
 #log{max-height:260px;overflow:auto;font-size:13px}
 #log p{margin:4px 0;white-space:pre-wrap}.tool{color:var(--mu);font-family:ui-monospace,monospace}.ai{color:var(--fg)}#log p.er{color:#d33}
 [hidden]{display:none!important}
-nav.tabs{display:flex;gap:6px;padding:8px 12px 0;border-bottom:1px solid var(--bd);overflow-x:auto;width:100%;box-sizing:border-box}
+nav.tabs{display:flex;gap:6px;padding:8px 12px 0;border-bottom:1px solid var(--bd);overflow-x:auto}
 nav.tabs button{width:auto;margin:0;border-radius:8px 8px 0 0;border-bottom:none;background:var(--sf);color:var(--mu);white-space:nowrap}
 nav.tabs button.on{background:var(--bg);color:var(--fg);font-weight:600;border-color:var(--ac);margin-bottom:-1px;padding-bottom:9px}
 .page{padding:12px;max-width:680px;margin:0 auto}
@@ -81,7 +81,7 @@ small{color:var(--mu)}
 <div id="root"></div>
 
 <script type="text/babel">
-const VERSION="v2.3.3",BUILD="2026-11-29";
+const VERSION="v2.5.0",BUILD="2026-11-29";
 const SELF_REPO="snigle/webappia";          // dépôt de l'app elle-même (auto-édition)
 const EMBED=window.top!==window.self;        // vrai quand l'app tourne dans l'aperçu d'elle-même
 const DEV_RULES=`RÈGLES DE DÉVELOPPEMENT (à respecter à chaque modification)
@@ -96,6 +96,59 @@ const DEV_RULES=`RÈGLES DE DÉVELOPPEMENT (à respecter à chaque modification)
 9. Mobile d'abord, thème clair/sombre via variables CSS.
 10. Terminer par un résumé de 1 à 3 phrases de ce qui a changé.
 11. Cas particulier WebAppIA (l'app elle-même, React via Babel standalone) : ne jamais retirer l'éditeur, la publication (handleCommit), la sélection de dépôts, l'aperçu ni le debug, sinon l'app ne pourrait plus se mettre à jour.`;
+
+// ===== AGENT : outils et utilitaires (inspirés d'opencode) =====
+const MAX_STEPS=25;
+const AGENT_TOOLS=[
+  {name:"list_files", description:"Liste les fichiers du projet", parameters:{type:"object", properties:{dir:{type:"string"}}, required:[]}},
+  {name:"read_file", description:"Lit un fichier. Les lignes sont préfixées « N: » (ne PAS recopier ce préfixe dans old_str). Au-delà de 300 lignes, utilise start/end.", parameters:{type:"object", properties:{path:{type:"string"}, start:{type:"integer", description:"1re ligne (à partir de 1)"}, end:{type:"integer"}}, required:["path"]}},
+  {name:"search", description:"Cherche un texte dans tous les fichiers ; renvoie chemin:ligne: texte", parameters:{type:"object", properties:{query:{type:"string"}}, required:["query"]}},
+  {name:"str_replace", description:"Remplace old_str par new_str. old_str doit être unique (sinon ajoute du contexte ou replace_all). L'indentation est tolérée. Le résultat signale les erreurs de syntaxe.", parameters:{type:"object", properties:{path:{type:"string"}, old_str:{type:"string"}, new_str:{type:"string"}, replace_all:{type:"boolean"}}, required:["path","old_str","new_str"]}},
+  {name:"write_file", description:"Crée un fichier ou le réécrit entièrement (à réserver aux nouveaux fichiers)", parameters:{type:"object", properties:{path:{type:"string"}, content:{type:"string"}}, required:["path","content"]}},
+  {name:"delete_file", description:"Supprime un fichier", parameters:{type:"object", properties:{path:{type:"string"}}, required:["path"]}}
+];
+
+// Cherche old : exact d'abord, puis en ignorant l'indentation. Retourne les emplacements [début,fin].
+const findSpans=(content, old)=>{
+  const spans=[]; let i=-1;
+  while((i=content.indexOf(old,i+1))!==-1) spans.push([i,i+old.length]);
+  if(spans.length) return {spans, mode:"exact"};
+  const L=content.split("\n"), O=old.replace(/\n+$/,"").split("\n"), offs=[]; let o=0;
+  L.forEach(l=>{offs.push(o); o+=l.length+1;});
+  for(let s=0;s+O.length<=L.length;s++){
+    if(O.every((x,k)=>L[s+k].trim()===x.trim())){ const e=s+O.length-1; spans.push([offs[s], offs[e]+L[e].length]); }
+  }
+  return {spans, mode:"indent"};
+};
+
+// Vérifie la syntaxe (JS/JSX/JSON/scripts inline d'un HTML) ; "" si OK ou si Babel est indisponible
+const checkSyntax=(path, code)=>{
+  const parse=(s,label)=>{
+    try{ window.Babel.transform(s,{presets:["react"],sourceType:"unambiguous",filename:"x.js"}); return ""; }
+    catch(e){ return label+" : "+String(e.message).split("\n")[0].slice(0,240); }
+  };
+  try{
+    if(/\.json$/i.test(path)){ JSON.parse(code); return ""; }
+    if(!window.Babel) return "";
+    if(/\.(m?js|jsx)$/i.test(path)) return parse(code,path);
+    if(/\.html?$/i.test(path)){
+      const re=/<script([^>]*)>([\s\S]*?)<\/script>/gi, errs=[]; let m, n=0;
+      while((m=re.exec(code))){
+        n++; const t=(m[1].match(/type=["']([^"']+)["']/)||[])[1];
+        if(/\ssrc=/.test(m[1]) || (t && !/(javascript|module|babel|jsx)/i.test(t)) || !m[2].trim()) continue;
+        const r=parse(m[2], path+" (script "+n+")"); if(r) errs.push(r);
+      }
+      return errs.join(" | ");
+    }
+  }catch(e){ return path+" : "+String(e.message).slice(0,240); }
+  return "";
+};
+
+// Allège le contexte envoyé : on garde les 8 dernières sorties d'outils, les anciennes sont tronquées
+const prune=ms=>{
+  const idx=ms.map((m,k)=>m.role==="tool"?k:-1).filter(k=>k>=0), old=new Set(idx.slice(0,-8));
+  return ms.map((m,k)=>old.has(k)&&m.content.length>300 ? {...m, content:m.content.slice(0,200)+"\n[… ancienne sortie élaguée]"} : m);
+};
 
 // --- GESTIONNAIRE DE LOGS & DEBUG ---
 const D=[];let nerr=0,nid=0;
@@ -134,7 +187,8 @@ const DBGJS="<script>(function(){var p=function(l,a){try{parent.postMessage({__d
 function Header() {
   return (
     <header style={{width:"100%"}}>
-      <span style={{fontSize:"1.5rem",fontWeight:700}}>WebAppIA</span><br/>
+      <span style={{fontSize:"1.5rem",fontWeight:700}}>WebAppIA</span>{" "}
+      <span style={{fontSize:"0.75rem",padding:"2px 6px",borderRadius:4,background:"#43a047",color:"#fff"}}>React & CodeMirror OK</span><br/>
       <span style={{fontSize:"0.8rem",color:"var(--mu)",fontWeight:400}}>Gérer et modifier des webapps GitHub Pages par prompt</span>{" "}
       <span style={{float:"right",fontWeight:400,color:"var(--mu)",fontSize:13}}>{VERSION} · {BUILD}</span>
     </header>
@@ -200,6 +254,9 @@ function App() {
   const [newName, setNewName] = React.useState("");
   const [myRepos, setMyRepos] = React.useState([]);
   const [tab, setTab] = React.useState(()=>localStorage.getItem("gt") ? "dev" : "settings");
+  const [running, setRunning] = React.useState(false);
+  const abortRef = React.useRef(null);
+  const [imp, setImp] = React.useState([]); // fichiers locaux en attente d'import
 
   const [models, setModels] = React.useState(["gemini-2.5-flash"]);
   const [fs, setFs] = React.useState({});
@@ -447,32 +504,74 @@ function App() {
 
   const [msgs, setMsgs] = React.useState([]);
 
-  // Copie de travail des fichiers pour l'agent : l'état React `fs` est figé pendant toute la boucle
-  // (closure), donc plusieurs str_replace d'affilée s'écrasaient. On lit/écrit ici, puis on pousse dans l'état.
+  // ===== AGENT : boucle =====
+  // Copie de travail des fichiers : l'état React `fs` est figé pendant toute la boucle (closure),
+  // on lit/écrit donc ici puis on pousse dans l'état.
   const fsRef = React.useRef({});
   const commitFs = next => { fsRef.current = next; setFs(next); };
+  const syntaxNote = (path, code) => { const e = checkSyntax(path, code); return e ? "\n⚠ Erreur de syntaxe après modification : "+e+"\nCorrige-la maintenant." : ""; };
 
   const runAgentTool = (name, i) => {
     const F = fsRef.current;
+    const spec = AGENT_TOOLS.find(t=>t.name===name);
+    if(!spec) return "Erreur: outil inconnu. Outils disponibles : "+AGENT_TOOLS.map(t=>t.name).join(", ");
+    const miss = (spec.parameters.required||[]).filter(k=>i[k]==null);
+    if(miss.length) return "Erreur: paramètre(s) manquant(s) : "+miss.join(", ");
     if(name==="list_files") return Object.keys(F).join("\n")||"(vide)";
     if(name==="search") return Object.entries(F).flatMap(([p,c])=>c.split("\n").map((l,k)=>l.includes(i.query)?`${p}:${k+1}: ${l.trim()}`:null).filter(Boolean)).slice(0,50).join("\n")||"Aucun résultat";
-    if(name==="write_file"){ commitFs({...F, [i.path]: i.content}); return "OK"; }
-    if(!(i.path in F)) return "Erreur: introuvable";
-    if(name==="read_file"){ const L=F[i.path].split("\n"); return i.start ? L.slice(i.start-1, i.end||L.length).map((x,k)=>(i.start+k)+": "+x).join("\n") : F[i.path]; }
+    if(name==="write_file"){ const c=String(i.content); commitFs({...F, [i.path]: c}); return "OK"+syntaxNote(i.path,c); }
+    if(!(i.path in F)) return "Erreur: fichier introuvable : "+i.path+". Fichiers : "+Object.keys(F).join(", ");
+    const content = F[i.path];
     if(name==="delete_file"){ const cp={...F}; delete cp[i.path]; commitFs(cp); return "OK"; }
-    if(name==="str_replace"){
-      const content = F[i.path];
-      const count = content.split(i.old_str).length - 1;
-      if(count !== 1) return `Erreur: old_str trouvé ${count} fois (il doit apparaître exactement 1 fois). Relis la zone avec read_file puis réessaie.`;
-      commitFs({...F, [i.path]: content.replace(i.old_str, ()=>i.new_str)});
-      return "OK";
+    if(name==="read_file"){
+      const L=content.split("\n"), s=Math.max(1,Number(i.start)||1);
+      if(s>L.length) return "Erreur: start dépasse la taille du fichier ("+L.length+" lignes).";
+      const e=i.end ? Math.min(Number(i.end),L.length) : Math.min(s+299,L.length);
+      return L.slice(s-1,e).map((x,k)=>(s+k)+": "+x).join("\n")+(e<L.length ? `\n[… ${L.length} lignes au total, affichées ${s}-${e} : utilise start/end pour la suite]` : "");
     }
-    return "Inconnu";
+    if(name==="str_replace"){
+      if(!i.old_str) return "Erreur: old_str est vide.";
+      if(i.old_str===i.new_str) return "Erreur: old_str et new_str sont identiques.";
+      const {spans, mode} = findSpans(content, i.old_str);
+      if(!spans.length){
+        const first=(i.old_str.split("\n").find(x=>x.trim().length>=6)||"").trim();
+        const ln=first ? content.split("\n").findIndex(x=>x.includes(first)) : -1;
+        return "Erreur: old_str introuvable."+(ln>=0 ? ` Une ligne similaire existe ligne ${ln+1} : relis-la avec read_file (start/end) et copie le texte exact.` : " Relis le fichier avec read_file et copie le texte exact.");
+      }
+      if(spans.length>1 && !i.replace_all) return `Erreur: old_str trouvé ${spans.length} fois. Ajoute du contexte autour pour le rendre unique, ou utilise replace_all.`;
+      let out=content; for(const [x,y] of spans.slice().reverse()) out=out.slice(0,x)+i.new_str+out.slice(y);
+      commitFs({...F, [i.path]: out});
+      return "OK ("+spans.length+" remplacement"+(spans.length>1?"s":"")+(mode==="indent"?", indentation ignorée":"")+")"+syntaxNote(i.path,out);
+    }
+    return "Erreur: outil non géré.";
+  };
+
+  // Appel au modèle avec nouvelles tentatives (réseau, 429, 5xx)
+  const callLLM = async (messages, signal, withTools=true) => {
+    let lastErr;
+    for(let a=0; a<4; a++){
+      try{
+        const res = await fetch(url.replace(/\/$/,"")+"/chat/completions", {
+          method:"POST", signal,
+          headers:{Authorization:"Bearer "+ak.trim(), "Content-Type":"application/json"},
+          body:JSON.stringify({model, messages, ...(withTools ? {tools:AGENT_TOOLS.map(t=>({type:"function", function:t})), tool_choice:"auto"} : {})})
+        });
+        if(res.status===429 || res.status>=500) lastErr = new Error("HTTP "+res.status);
+        else{
+          const d = await res.json();
+          if(d.choices && d.choices[0]) return d;
+          throw Object.assign(new Error("Réponse API invalide : "+cut(JSON.stringify(d),300)), {fatal:true});
+        }
+      }catch(e){ if(e.name==="AbortError" || e.fatal) throw e; lastErr = e; }
+      if(a<3){ addLog("API : nouvelle tentative ("+(a+1)+"/3)…", "tool"); await new Promise(r=>setTimeout(r, 1000*2**a)); }
+    }
+    throw lastErr;
   };
 
   const handleSendPrompt = async () => {
-    if(!prompt.trim() && !screenshot) return;
+    if(running || (!prompt.trim() && !screenshot)) return;
     fsRef.current = fs; // point de départ = fichiers actuels
+    const start = fs;
     let uc = prompt;
     if(screenshot){
       uc = [{type:"text", text:prompt||"Screenshot :"}, {type:"image_url", image_url:{url:screenshot}}];
@@ -480,44 +579,80 @@ function App() {
     addLog(prompt||"[Screenshot]", "u");
     setPrompt("");
     handleScreenshotClear();
-    
     const newMsgs = [...msgs, {role:"user", content:uc}];
     setMsgs(newMsgs);
 
-    const tools = [
-      {name:"list_files", description:"Liste les fichiers", parameters:{type:"object", properties:{dir:{type:"string"}}, required:[]}},
-      {name:"read_file", description:"Lit un fichier (start/end optionnels : plage de lignes, conseillé pour les gros fichiers)", parameters:{type:"object", properties:{path:{type:"string"}, start:{type:"integer"}, end:{type:"integer"}}, required:["path"]}},
-      {name:"write_file", description:"Écrit un fichier", parameters:{type:"object", properties:{path:{type:"string"}, content:{type:"string"}}, required:["path","content"]}},
-      {name:"str_replace", description:"Remplace du texte", parameters:{type:"object", properties:{path:{type:"string"}, old_str:{type:"string"}, new_str:{type:"string"}}, required:["path","old_str","new_str"]}},
-      {name:"delete_file", description:"Supprime", parameters:{type:"object", properties:{path:{type:"string"}}, required:["path"]}},
-      {name:"search", description:"Cherche", parameters:{type:"object", properties:{query:{type:"string"}}, required:["query"]}}
-    ];
-
-    const SYS = "Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Dépôt courant : "+repo+". Le projet est un système de fichiers virtuel accessible par tes outils. Explore avant de modifier, préfère str_replace, garde index.html comme point d'entrée, réponds brièvement en français.\n\n"+(fs["AGENTS.md"] ? "RÈGLES DU PROJET (AGENTS.md) :\n"+fs["AGENTS.md"] : DEV_RULES);
-
-    let currentMsgs = [...newMsgs];
-    for(let k=0; k<20; k++){
-      const res = await fetch(url.replace(/\/$/,"")+"/chat/completions", {
-        method:"POST",
-        headers:{Authorization:"Bearer "+ak.trim(),"Content-Type":"application/json"},
-        body:JSON.stringify({model, messages:[{role:"system", content:SYS}, ...currentMsgs], tools:tools.map(t=>({type:"function", function:t})), tool_choice:"auto"})
-      });
-      const d = await res.json();
-      if(!d.choices){ addLog("Erreur API : "+cut(JSON.stringify(d),300), "er"); break; }
-      const m = d.choices[0].message;
-      currentMsgs.push(m);
-      if(m.content) addLog(m.content, "ai");
-      const tc = m.tool_calls || [];
-      if(!tc.length) break;
-      for(const t of tc){
-        let i={}, o;
-        try{ i = JSON.parse(t.function.arguments||"{}"); o = runAgentTool(t.function.name, i); }
-        catch(e){ o = "Erreur: "+e.message; }
-        addLog("🔧 "+t.function.name+" "+(i.path||i.query||""), "tool");
-        currentMsgs.push({role:"tool", tool_call_id:t.id, name:t.function.name, content:String(o)});
+    const SYS = "Tu es un agent qui crée et modifie des webapps statiques hébergées sur GitHub Pages. Dépôt courant : "+repo+". Le projet est un système de fichiers virtuel accessible par tes outils. Méthode : explore (search, read_file ciblé), modifie avec str_replace, puis vérifie. Si un outil renvoie une erreur ou un avertissement de syntaxe, lis le message et corrige au lieu de répéter le même appel. Ne recopie jamais les préfixes « N: » de read_file. Garde index.html comme point d'entrée. Quand tout est fait, réponds par un court résumé en français, sans appeler d'outil.\n\n"+(fs["AGENTS.md"] ? "RÈGLES DU PROJET (AGENTS.md) :\n"+fs["AGENTS.md"] : DEV_RULES);
+    const changedPaths = () => Object.keys({...fsRef.current, ...start}).filter(p=>fsRef.current[p]!==start[p]);
+    const ctl = new AbortController(); abortRef.current = ctl; setRunning(true);
+    let currentMsgs = [...newMsgs], steps = 0, fixTries = 0, recent = [];
+    try{
+      for(let k=0; k<MAX_STEPS; k++){
+        const last = k===MAX_STEPS-1;
+        if(last) currentMsgs.push({role:"user", content:"Limite d'étapes atteinte : n'utilise plus d'outils. Résume ce qui est fait et ce qui reste à faire."});
+        const d = await callLLM([{role:"system", content:SYS}, ...prune(currentMsgs)], ctl.signal, !last);
+        steps++;
+        const m = d.choices[0].message;
+        currentMsgs.push(m);
+        if(m.content) addLog(m.content, "ai");
+        const tc = m.tool_calls || [];
+        if(!tc.length){
+          // Vérification finale : on laisse 2 tentatives à l'agent pour corriger une erreur de syntaxe
+          const bad = changedPaths().filter(p=>p in fsRef.current).map(p=>checkSyntax(p, fsRef.current[p])).filter(Boolean).join("\n");
+          if(bad && fixTries<2 && !last){
+            fixTries++; addLog("⚠ Vérification auto : "+cut(bad,200), "er");
+            currentMsgs.push({role:"user", content:"Vérification automatique : "+bad+"\nCorrige ces erreurs."});
+            continue;
+          }
+          break;
+        }
+        for(const t of tc){
+          let i = {}, o;
+          try{ i = JSON.parse(t.function.arguments||"{}"); }
+          catch(e){ o = "Erreur: arguments JSON invalides ("+e.message+"). Renvoie l'appel avec un JSON valide."; }
+          const sig = t.function.name+(t.function.arguments||"");
+          recent = [...recent, sig].slice(-4);
+          if(o==null){
+            // Détection de boucle : même appel 3 fois de suite
+            if(recent.length>=3 && recent.slice(-3).every(x=>x===sig)) o = "Erreur: même appel répété 3 fois sans effet. Change d'approche (relis le fichier, élargis old_str…).";
+            else{ try{ o = runAgentTool(t.function.name, i); }catch(e){ o = "Erreur: "+e.message; } }
+          }
+          o = cut(String(o), 12000);
+          const ko = /^Erreur/.test(o) || o.includes("⚠ Erreur de syntaxe");
+          addLog((ko?"✗ ":"🔧 ")+t.function.name+" "+(i.path||i.query||""), ko?"er":"tool");
+          currentMsgs.push({role:"tool", tool_call_id:t.id, name:t.function.name, content:o});
+        }
+        if(recent.length===4 && recent.every(x=>x===recent[0])){ addLog("■ Boucle détectée, arrêt de l'agent.", "er"); break; }
       }
+      const ch = changedPaths();
+      if(ch.length) addLog("✔ "+ch.length+" fichier(s) modifié(s) : "+ch.join(", ")+" · "+steps+" appel(s) au modèle. Vérifie l'aperçu avant de publier.", "tool");
+    }catch(e){
+      addLog(e.name==="AbortError" ? "■ Interrompu." : "Erreur agent : "+e.message, "er");
+    }finally{
+      setMsgs(currentMsgs); setRunning(false); abortRef.current = null;
     }
-    setMsgs(currentMsgs);
+  };
+
+  // ===== IMPORT : charge des fichiers locaux dans le projet (même effet qu'une modification de l'agent) =====
+  const vOf = s => (s.match(/VERSION\s*=\s*["']([^"']+)["']/)||[])[1];
+  const handleImportPick = async e => {
+    const files = [...e.target.files]; e.target.value = "";
+    const list = [];
+    for(const f of files){
+      if(f.size>2e6){ addLog("Import ignoré (>2 Mo) : "+f.name, "er"); continue; }
+      list.push({name:f.name, content:await f.text(), target:/^index/i.test(f.name) && /\.html?$/i.test(f.name) ? "index.html" : f.name});
+    }
+    setImp(list);
+  };
+  const applyImport = () => {
+    const next = {...fs}, paths = [];
+    imp.forEach(x=>{
+      const t = x.target.trim().replace(/^\.?\//,""), e = checkSyntax(t, x.content);
+      addLog((e?"⚠ ":"⬆ ")+"Import : "+t+(t in next?" remplacé":" ajouté")+(e?" — "+e:""), e?"er":"tool");
+      next[t] = x.content; paths.push(t);
+    });
+    fsRef.current = next; setFs(next); // l'aperçu se recharge via l'effet sur fs
+    setCur(paths.includes("index.html") ? "index.html" : paths[0]); setImp([]);
   };
 
   const fileKeys = [...new Set([...Object.keys(fs),...Object.keys(orig)])].sort();
@@ -577,7 +712,23 @@ function App() {
                 );
               })}
             </div>
+            {imp.length>0 && <div style={{marginTop:8, padding:8, border:"1px solid var(--bd)", borderRadius:8}}>
+              <small>Importer dans le projet (rien n'est publié, l'aperçu se met à jour) :</small>
+              {imp.map((x,k)=>{ const t=x.target.trim().replace(/^\.?\//,""), old=fs[t]; return (
+                <div key={k} style={{marginTop:6}}>
+                  <small>{x.name} →</small>
+                  <input value={x.target} onChange={e=>setImp(l=>l.map((y,j)=>j===k?{...y,target:e.target.value}:y))} style={{fontSize:12, padding:"4px 8px"}} />
+                  <small>{old==null ? "nouveau fichier" : "remplace l'existant ("+old.split("\n").length+" → "+x.content.split("\n").length+" lignes"+(vOf(old)&&vOf(x.content) ? ", "+vOf(old)+" → "+vOf(x.content) : "")+")"}</small>
+                </div>
+              );})}
+              <div style={{marginTop:8}}>
+                <button className="p" disabled={imp.some(x=>!x.target.trim())} onClick={applyImport}>Appliquer</button>
+                <button onClick={()=>setImp([])}>Annuler</button>
+              </div>
+            </div>}
             <div style={{marginTop:8}}>
+              <button onClick={()=>document.getElementById("impf").click()}>⬆ Importer</button>
+              <input id="impf" type="file" multiple hidden accept=".html,.htm,.css,.js,.mjs,.json,.md,.txt,.svg,.xml,text/*" onChange={handleImportPick} />
               <button className="p" onClick={handleCommit}>Publier (commit)</button>
               {loading && <div className="loader"><div className="spinner"></div><span>{loadText}</span></div>}
             </div>
@@ -593,7 +744,7 @@ function App() {
               <span style={{fontSize:12,color:"var(--mu)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{screenshotName}</span>
               {screenshotName && <button type="button" onClick={handleScreenshotClear} style={{margin:0,padding:"2px 6px",fontSize:11}}>✕</button>}
             </div>
-            <button className="p" onClick={handleSendPrompt}>Envoyer</button>
+            {running ? <button onClick={()=>abortRef.current && abortRef.current.abort()}>■ Stop</button> : <button className="p" onClick={handleSendPrompt}>Envoyer</button>}
             <button onClick={()=>{setMsgs([]); setLogs([]);}}>Nouvelle conversation</button>
             <button onClick={()=>{ if(!fs["AGENTS.md"]){ setFs(p=>({...p, "AGENTS.md": "# Règles de développement\n\n"+DEV_RULES})); addLog("AGENTS.md créé (à publier).", "tool"); } setCur("AGENTS.md"); }}>📜 Règles</button>
             <div id="log">
